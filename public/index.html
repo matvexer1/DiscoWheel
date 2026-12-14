@@ -4547,7 +4547,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     // =========================================================================
     async function initApp() {
       loadAppState();
-      await initSpotifyService();
+      // Не блокируем привязку обработчиков интерфейса сетевым запросом к Spotify.
+      // Проверка запускается в фоне; остальные функции доступны сразу.
+      void initSpotifyService();
 
       // Синхронизация чекбоксов и селектов из состояния
       document.getElementById('confetti-icon').textContent = appState.confettiEnabled ? '🎉' : '🚫';
