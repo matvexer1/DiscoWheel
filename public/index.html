@@ -2023,7 +2023,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const artist = (track.fullArtists || '').split(/[,;]|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
       if (!title || !artist) return 'uncertain';
 
-      const query = \`track:"\${title.replace(/["\\]/g, '')}" artist:"\${artist.replace(/["\\]/g, '')}"\`;
+      const safeTitle = title.replace(/["\\]/g, '');
+      const safeArtist = artist.replace(/["\\]/g, '');
+      const query = 'track:"' + safeTitle + '" artist:"' + safeArtist + '"';
       const url = new URL('/api/spotify/search', location.origin);
       url.searchParams.set('q', query);
 
@@ -2034,7 +2036,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           const errorBody = await response.json();
           detail = errorBody?.error || errorBody?.message || '';
         } catch (_) {}
-        throw new Error(\`Spotify API: HTTP \${response.status}\${detail ? \` — \${detail}\` : ''}\`);
+        throw new Error('Spotify API: HTTP ' + response.status + (detail ? ' — ' + detail : ''));
       }
       const data = await response.json();
       const wantedTitle = normalizeSpotifyText(title);
