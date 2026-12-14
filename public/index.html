@@ -1322,14 +1322,6 @@
         </button>
       </div>
 
-      <!-- Управление размером колеса -->
-      <div class="w-full max-w-[650px] flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.035] border border-white/10">
-        <label for="wheel-size-control" class="text-xs font-semibold text-slate-300 whitespace-nowrap">Размер колеса</label>
-        <input id="wheel-size-control" type="range" min="280" max="650" step="10" value="560"
-          class="slot-range flex-1 min-w-0" aria-label="Размер колеса">
-        <output id="wheel-size-value" for="wheel-size-control" class="text-xs font-bold text-[#d8f56a] tabular-nums w-12 text-right">560 px</output>
-      </div>
-
       <!-- Живая строка под стрелкой -->
       <div class="dw-pointer-status w-full max-w-[560px] px-3.5 py-2.5 rounded-2xl bg-[#161a23] border border-[#293142] flex items-center justify-between gap-2 text-xs shadow-lg">
         <span class="text-slate-400 font-semibold shrink-0">Сейчас под стрелкой:</span>
@@ -4572,26 +4564,24 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     async function initApp() {
       loadAppState();
 
-      // Adjustable wheel diameter; update live while dragging the range control.
-      const wheelSizeControl = document.getElementById('wheel-size-control');
-      const wheelSizeValue = document.getElementById('wheel-size-value');
-      const wheelWrapper = document.querySelector('.dw-wheel-wrapper');
-      const applyWheelSize = (value) => {
-        const px = Math.max(280, Math.min(650, Number(value) || 560));
-        if (wheelWrapper) wheelWrapper.style.setProperty('max-width', px + 'px', 'important');
-        if (wheelSizeValue) wheelSizeValue.textContent = px + ' px';
-        drawWheel();
-      };
-      if (wheelSizeControl) {
-        const savedWheelSize = Number(appState.wheelDisplaySize) || 560;
-        wheelSizeControl.value = String(savedWheelSize);
-        applyWheelSize(savedWheelSize);
-        wheelSizeControl.addEventListener('input', (event) => {
-          applyWheelSize(event.target.value);
-          appState.wheelDisplaySize = Number(event.target.value);
-          saveAppState();
-        });
-      }
+      // Duel modal controls are delegated in capture phase so they remain
+      // interactive even if a later optional initialization step fails.
+      document.addEventListener('click', (event) => {
+        const button = event.target.closest('#duel-modal button');
+        if (!button) return;
+        const actions = {
+          'close-duel-modal': () => closeDuelModal(),
+          'duel-play-a': () => toggleDuelPreview('a'),
+          'duel-play-b': () => toggleDuelPreview('b'),
+          'duel-pick-a': () => resolveDuelWinner('a'),
+          'duel-pick-b': () => resolveDuelWinner('b')
+        };
+        const action = actions[button.id];
+        if (!action) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        action();
+      }, true);
 
       // Winner modal controls are delegated immediately. This keeps the result
       // screen interactive even if a later optional init step throws.
@@ -5108,11 +5098,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       // Дуэли 1 на 1
-      document.getElementById('close-duel-modal').addEventListener('click', closeDuelModal);
-      document.getElementById('duel-play-a').addEventListener('click', () => toggleDuelPreview('a'));
-      document.getElementById('duel-play-b').addEventListener('click', () => toggleDuelPreview('b'));
-      document.getElementById('duel-pick-a').addEventListener('click', () => resolveDuelWinner('a'));
-      document.getElementById('duel-pick-b').addEventListener('click', () => resolveDuelWinner('b'));
 
       // Редактор треклиста
       document.getElementById('close-editor-modal').addEventListener('click', closeBlockEditorModal);
