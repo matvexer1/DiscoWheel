@@ -45,7 +45,7 @@ async function geniusSearch(request) {
 
   let target;
   try {
-    target = new URL(rawPath, "https://genius.com/api");
+    target = new URL(rawPath.replace(/^\\/+/, ""), "https://genius.com/api/");
   } catch {
     return json({ error: "Invalid Genius search path." }, 400);
   }
