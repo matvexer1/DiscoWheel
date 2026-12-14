@@ -82,7 +82,13 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/spotify/status") {
-      return json({ available: Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET) });
+      const clientIdConfigured = Boolean(env.SPOTIFY_CLIENT_ID && String(env.SPOTIFY_CLIENT_ID).trim());
+      const clientSecretConfigured = Boolean(env.SPOTIFY_CLIENT_SECRET && String(env.SPOTIFY_CLIENT_SECRET).trim());
+      return json({
+        available: clientIdConfigured && clientSecretConfigured,
+        clientIdConfigured,
+        clientSecretConfigured
+      });
     }
 
     if (url.pathname === "/api/spotify/search") {
