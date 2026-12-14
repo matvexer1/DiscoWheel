@@ -4564,6 +4564,71 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     async function initApp() {
       loadAppState();
 
+      // Winner modal controls are delegated immediately. This keeps the result
+      // screen interactive even if a later optional init step throws.
+      document.addEventListener('click', (event) => {
+        const button = event.target.closest('#winner-modal button');
+        if (!button) return;
+        const id = button.id;
+        const actions = {
+          'close-winner-modal': () => closeWinnerModal(),
+          'res-respin-btn': () => { closeWinnerModal(); startWheelSpin(); },
+          'res-remove-btn': () => {
+            if (!currentWinner) return;
+            if (currentModalKind === 'champion') {
+              closeWinnerModal();
+              restoreAllExcludedTracks();
+              return;
+            }
+            if (currentModalKind === 'eliminated') {
+              markTrackExcluded(currentWinner.blockUid, currentWinner.uid, false);
+              buildWheelSlices();
+              refreshAllUI();
+              closeWinnerModal();
+              showToast('Трек возвращён в битву!');
+              return;
+            }
+            markTrackExcluded(currentWinner.blockUid, currentWinner.uid, true);
+            buildWheelSlices();
+            refreshAllUI();
+            closeWinnerModal();
+            showToast('Трек убран с колеса');
+          },
+          'winner-play-btn': () => {
+            if (!winnerAudio.src) return;
+            if (winnerAudio.paused) {
+              if (currentModalKind === 'quiz_hidden' && appState.quizShortClip && winnerAudio.currentTime >= 4) winnerAudio.currentTime = 0;
+              winnerAudio.play().then(() => {
+                button.textContent = '⏸';
+                startPreviewVisualizer();
+              }).catch(() => {});
+            } else {
+              winnerAudio.pause();
+              button.textContent = '▶';
+              stopPreviewVisualizer();
+            }
+          },
+          'quiz-submit-btn': () => submitQuizAnswer(),
+          'quiz-giveup-btn': () => failQuizAttempt(),
+          'quiz-skip-btn': () => { closeWinnerModal(); startWheelSpin(); },
+          'battle-show-champion-btn': () => {
+            const remaining = getAllActiveTracks();
+            if (remaining.length === 1) {
+              currentWinner = remaining[0];
+              playVictorySound(true);
+              triggerConfetti(120);
+              openWinnerModal(remaining[0], 'champion');
+            }
+          },
+          'quiz-hint-btn': () => useQuizHint()
+        };
+        const action = actions[id];
+        if (!action) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        action();
+      }, true);
+
       // Критические элементы управления подключаем первыми. Если ниже при
       // построении второстепенного интерфейса возникнет ошибка, колесо и скорость
       // всё равно останутся рабочими.
