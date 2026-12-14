@@ -4825,8 +4825,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       // Режимы игры и скорость
-      ['normal', 'elimination', 'duel', 'quiz'].forEach((mode) => {
-        document.getElementById(`mode-${mode}-btn`).addEventListener('click', () => {
+      // В интерфейсе доступны только три режима. Старый mode-quiz-btn удалён,
+      // поэтому его нельзя искать при инициализации: null.addEventListener
+      // обрывал весь initApp и оставлял остальные кнопки без обработчиков.
+      ['normal', 'elimination', 'duel'].forEach((mode) => {
+        const modeButton = document.getElementById(`mode-${mode}-btn`);
+        if (!modeButton) return;
+        modeButton.addEventListener('click', () => {
           appState.gameMode = mode;
           if (mode === 'elimination' || mode === 'duel') {
             ensureBattleRosterInitialized();
@@ -5233,7 +5238,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       refreshAllUI();
     }
 
-    initApp();
+    initApp().catch((error) => {
+      console.error('[DiscoWheel] Initialization failed:', error);
+      showToast('Ошибка запуска интерфейса. Подробности есть в консоли браузера.', true);
+    });
   </script>
 </body>
 </html>
