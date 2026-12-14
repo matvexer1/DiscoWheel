@@ -4391,6 +4391,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       Object.entries(modes).forEach(([key, cfg]) => {
         const el = document.getElementById(cfg.btn);
+        if (!el) return;
         if (appState.gameMode === key) {
           el.className = `py-2 px-1.5 rounded-lg text-[11px] transition flex items-center justify-center gap-1 ${cfg.activeClass}`;
           document.getElementById('mode-desc-badge').textContent = cfg.desc;
@@ -4406,6 +4407,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       };
       Object.entries(speeds).forEach(([key, id]) => {
         const el = document.getElementById(id);
+        if (!el) return;
         if (appState.spinSpeed === key) {
           el.className = 'py-1.5 px-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1 bg-[#ffff64] text-black shadow';
           document.getElementById('speed-desc-badge').textContent = SPEED_CONFIGS[key].label;
@@ -4580,7 +4582,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       // Duel modal controls are delegated in capture phase so they remain
       // interactive even if a later optional initialization step fails.
       document.addEventListener('click', (event) => {
-        const button = event.target.closest('#duel-modal button');
+        const target = event.target && event.target.nodeType === 1
+          ? event.target
+          : event.target?.parentElement;
+        const button = target?.closest?.('#duel-modal button');
         if (!button) return;
         const actions = {
           'close-duel-modal': () => closeDuelModal(),
@@ -4593,7 +4598,18 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         if (!action) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        action();
+        try {
+          const result = action();
+          if (result && typeof result.catch === 'function') {
+            result.catch((error) => {
+              console.error('[DiscoWheel] Duel action failed:', error);
+              showToast('Не удалось выполнить действие дуэли.', true);
+            });
+          }
+        } catch (error) {
+          console.error('[DiscoWheel] Duel action failed:', error);
+          showToast('Не удалось выполнить действие дуэли.', true);
+        }
       }, true);
 
       // Winner modal controls are delegated immediately. This keeps the result
