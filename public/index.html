@@ -4563,6 +4563,34 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     // =========================================================================
     async function initApp() {
       loadAppState();
+
+      // Критические элементы управления подключаем первыми. Если ниже при
+      // построении второстепенного интерфейса возникнет ошибка, колесо и скорость
+      // всё равно останутся рабочими.
+      const spinHandler = () => {
+        if (!wheelSlices.length) buildWheelSlices();
+        updateSpinButtonsState();
+        startWheelSpin();
+      };
+      ['hub-spin-btn', 'big-spin-btn', 'wheel-canvas'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', spinHandler);
+      });
+      const reshuffleButton = document.getElementById('reshuffle-sectors-btn');
+      if (reshuffleButton) reshuffleButton.addEventListener('click', () => {
+        buildWheelSlices(true);
+        updateSpinButtonsState();
+        showToast('🔄 Сектора перемешаны!');
+      });
+      ['turbo', 'normal', 'suspense'].forEach((speed) => {
+        const el = document.getElementById(`speed-${speed}-btn`);
+        if (el) el.addEventListener('click', () => {
+          appState.spinSpeed = speed;
+          saveAppState();
+          updateModeAndSpeedUI();
+        });
+      });
+
       // Не блокируем привязку обработчиков интерфейса сетевым запросом к Spotify.
       // Проверка запускается в фоне; остальные функции доступны сразу.
       void initSpotifyService();
@@ -4727,13 +4755,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         });
       });
 
-      ['turbo', 'normal', 'suspense'].forEach((spd) => {
-        document.getElementById(`speed-${spd}-btn`).addEventListener('click', () => {
-          appState.spinSpeed = spd;
-          saveAppState();
-          updateModeAndSpeedUI();
-        });
-      });
+      // Обработчики скорости уже подключены в начале initApp().
 
       // Настройки викторины
       document.getElementById('quiz-auto-reroll-cb').addEventListener('change', (e) => {
@@ -4841,13 +4863,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       // Кнопки вращения и обновления колеса
-      document.getElementById('hub-spin-btn').addEventListener('click', startWheelSpin);
-      document.getElementById('big-spin-btn').addEventListener('click', startWheelSpin);
-      document.getElementById('wheel-canvas').addEventListener('click', startWheelSpin);
-      document.getElementById('reshuffle-sectors-btn').addEventListener('click', () => {
-        buildWheelSlices(true);
-        showToast('🔄 Сектора перемешаны!');
-      });
+      // Обработчики колеса уже подключены в начале initApp().
 
       // Тултип при наведении на Canvas
       const canvas = document.getElementById('wheel-canvas');
