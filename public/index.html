@@ -1838,7 +1838,16 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             ...appState,
             ...parsed,
             quizStats: { ...appState.quizStats, ...(parsed.quizStats || {}) },
-            blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],
+            // Миграция старых сохранений: раньше у треков могло отсутствовать
+            // поле enabled. Считаем такие треки включёнными, не меняя явный false.
+            blocks: Array.isArray(parsed.blocks) ? parsed.blocks.map((block) => ({
+              ...block,
+              tracks: Array.isArray(block.tracks) ? block.tracks.map((track) => ({
+                ...track,
+                enabled: typeof track.enabled === 'boolean' ? track.enabled : true,
+                excluded: track.excluded === true,
+              })) : [],
+            })) : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
             battleRosterIds: Array.isArray(parsed.battleRosterIds) ? parsed.battleRosterIds : [],
             battleEliminatedOrder: Array.isArray(parsed.battleEliminatedOrder) ? parsed.battleEliminatedOrder : [],
