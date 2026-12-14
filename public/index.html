@@ -2020,10 +2020,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
     async function spotifyFindTrack(track) {
       const title = track.cleanTitle || track.displayTitle || '';
-      const artist = (track.fullArtists || '').split(/[,;]|\\s+feat\\.?\\s+|\\s+ft\\.?\\s+/i)[0].trim();
+      const artist = (track.fullArtists || '').split(/[,;]|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
       if (!title || !artist) return 'uncertain';
 
-      const query = `track:"${title.replace(/["\\\\]/g, '')}" artist:"${artist.replace(/["\\\\]/g, '')}"`;
+      const query = \`track:"\${title.replace(/["\\]/g, '')}" artist:"\${artist.replace(/["\\]/g, '')}"\`;
       const url = new URL('/api/spotify/search', location.origin);
       url.searchParams.set('q', query);
 
@@ -2034,7 +2034,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           const errorBody = await response.json();
           detail = errorBody?.error || errorBody?.message || '';
         } catch (_) {}
-        throw new Error(`Spotify API: HTTP ${response.status}${detail ? ` — ${detail}` : ''}`);
+        throw new Error(\`Spotify API: HTTP \${response.status}\${detail ? \` — \${detail}\` : ''}\`);
       }
       const data = await response.json();
       const wantedTitle = normalizeSpotifyText(title);
@@ -2437,7 +2437,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           });
         }
 
-        if (localStorage.getItem(SPOTIFY_CLIENT_KEY) && document.getElementById('spotify-filter-enabled')?.checked !== false) {
+        if (spotifyServiceAvailable && document.getElementById('spotify-filter-enabled')?.checked !== false) {
           showStatusBar(`Проверяем дискографию ${artistName} в Spotify...`, 80, true);
           const verifiedTracks = await filterTracksBySpotify(tracks, 'треков');
           tracks.splice(0, tracks.length, ...verifiedTracks);
@@ -2505,7 +2505,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             };
           });
 
-        if (localStorage.getItem(SPOTIFY_CLIENT_KEY) && document.getElementById('spotify-filter-enabled')?.checked !== false) {
+        if (spotifyServiceAvailable && document.getElementById('spotify-filter-enabled')?.checked !== false) {
           showStatusBar(`Проверяем альбом «${albumName}» в Spotify...`, 80, true);
           const verifiedTracks = await filterTracksBySpotify(tracks, 'треков');
           tracks.splice(0, tracks.length, ...verifiedTracks);
@@ -2544,7 +2544,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     async function addSingleTrackToPool(trackData, silent = false) {
-      if (trackData.geniusUrl && localStorage.getItem(SPOTIFY_CLIENT_KEY) &&
+      if (trackData.geniusUrl && spotifyServiceAvailable &&
           document.getElementById('spotify-filter-enabled')?.checked !== false) {
         try {
           showStatusBar(`Проверяем «${trackData.displayTitle}» в Spotify...`, 70);
