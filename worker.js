@@ -84,10 +84,12 @@ export default {
     if (url.pathname === "/api/spotify/status") {
       const clientIdConfigured = Boolean(env.SPOTIFY_CLIENT_ID && String(env.SPOTIFY_CLIENT_ID).trim());
       const clientSecretConfigured = Boolean(env.SPOTIFY_CLIENT_SECRET && String(env.SPOTIFY_CLIENT_SECRET).trim());
+      const spotifyBindings = Object.keys(env).filter(key => key.toUpperCase().includes("SPOTIFY"));
       return json({
         available: clientIdConfigured && clientSecretConfigured,
         clientIdConfigured,
-        clientSecretConfigured
+        clientSecretConfigured,
+        spotifyBindingNames: spotifyBindings
       });
     }
 
