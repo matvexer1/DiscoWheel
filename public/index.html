@@ -4457,6 +4457,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     function updateSpinButtonsState() {
+      // Самовосстановление: если активные треки есть, но массив секторов пуст,
+      // пересобираем его перед тем, как блокировать кнопки вращения.
+      if (!isSpinning && wheelSlices.length === 0 &&
+          appState.blocks.some(block => Array.isArray(block.tracks) &&
+            block.tracks.some(track => track.enabled && !track.excluded))) {
+        buildWheelSlices();
+      }
       const disabled = isSpinning || wheelSlices.length === 0;
       document.getElementById('hub-spin-btn').disabled = disabled;
       document.getElementById('big-spin-btn').disabled = disabled;
