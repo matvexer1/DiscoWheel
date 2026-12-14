@@ -2111,8 +2111,21 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         ? geniusEndpoint
         : `https://genius.com/api${geniusEndpoint.startsWith('/') ? '' : '/'}${geniusEndpoint}`;
 
-      // corsproxy.io removed anonymous access to its old URL format.
-      // cors.dev supports public GET requests without an API key.
+      // Prefer our own Worker endpoint. This avoids browser CORS restrictions
+      // and does not depend on third-party proxy availability.
+      let workerError = '';
+      try {
+        const workerUrl = new URL('/api/genius/search', window.location.href);
+        workerUrl.searchParams.set('path', geniusEndpoint);
+        const response = await fetch(workerUrl.toString(), { cache: 'no-store' });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data && data.response) return data;
+        workerError = data?.error || `Worker HTTP ${response.status}`;
+      } catch (error) {
+        workerError = error?.message || 'Worker request failed';
+      }
+
+      // Fallbacks for local HTML copies or temporary Worker/upstream failures.
       const proxies = [
         { name: 'proxy.cors.dev', build: (u) => `https://proxy.cors.dev/${u}` },
         { name: 'api.cors.lol', build: (u) => `https://api.cors.lol/?url=${encodeURIComponent(u)}` },
@@ -2151,7 +2164,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           const reasons = Array.isArray(error?.errors)
             ? error.errors.map(e => e?.message || String(e)).join('; ')
             : (error?.message || 'все прокси недоступны');
-          throw new Error(`Не удалось получить ответ Genius: ${reasons}`);
+          throw new Error(`Не удалось получить ответ Genius. Worker: ${workerError}. Прокси: ${reasons}`);
         }
       }
 
@@ -2163,7 +2176,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           errors.push(error?.message || String(error));
         }
       }
-      throw new Error(`Не удалось получить ответ Genius: ${errors.join('; ')}`);
+      throw new Error(`Не удалось получить ответ Genius. Worker: ${workerError}. Прокси: ${errors.join('; ')}`);
     }
 
     function isGeniusNonSong(songObj) {
