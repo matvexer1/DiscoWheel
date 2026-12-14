@@ -39,6 +39,62 @@ async function getSpotifyToken(env) {
   }
 }
 
+async function geniusSearch(request) {
+  const incoming = new URL(request.url);
+  const rawPath = incoming.searchParams.get("path") || "";
+
+  let target;
+  try {
+    target = new URL(rawPath, "https://genius.com/api");
+  } catch {
+    return json({ error: "Invalid Genius search path." }, 400);
+  }
+
+  // This public proxy is deliberately limited to Genius search endpoints.
+  if (
+    target.origin !== "https://genius.com" ||
+    !/^\/api\/search\/(multi|artist|album|song)$/.test(target.pathname)
+  ) {
+    return json({ error: "Only Genius search endpoints are allowed." }, 400);
+  }
+
+  const query = (target.searchParams.get("q") || "").trim();
+  if (!query || query.length > 200) {
+    return json({ error: "A search query is required (max 200 characters)." }, 400);
+  }
+  target.searchParams.set("q", query);
+
+  try {
+    const upstream = await fetch(target.toString(), {
+      headers: {
+        "Accept": "application/json, text/plain, */*",
+        "Referer": "https://genius.com/"
+      },
+      cf: { cacheEverything: true, cacheTtl: 60 }
+    });
+
+    const body = await upstream.text();
+    if (!upstream.ok) {
+      return json({ error: `Genius returned HTTP ${upstream.status}.` }, 502);
+    }
+
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      return json({ error: "Genius returned an invalid response." }, 502);
+    }
+
+    if (!data || !data.response) {
+      return json({ error: "Genius returned an unexpected response." }, 502);
+    }
+
+    return json(data, 200, { "Cache-Control": "public, max-age=60" });
+  } catch (error) {
+    return json({ error: error?.message || "Genius request failed." }, 502);
+  }
+}
+
 async function spotifySearch(request, env) {
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) {
     return json({ error: "Spotify server credentials are not configured." }, 503);
@@ -80,6 +136,11 @@ async function spotifySearch(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/genius/search") {
+      if (request.method !== "GET") return json({ error: "Method not allowed." }, 405, { Allow: "GET" });
+      return geniusSearch(request);
+    }
 
     if (url.pathname === "/api/spotify/status") {
       const clientIdConfigured = Boolean(env.SPOTIFY_CLIENT_ID && String(env.SPOTIFY_CLIENT_ID).trim());
