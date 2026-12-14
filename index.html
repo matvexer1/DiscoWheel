@@ -4349,7 +4349,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
     function renderBlocksMixer() {
       const container = document.getElementById('blocks-container');
-      const starterBox = document.getElementById('starter-presets-box');
       const clearAllBtn = document.getElementById('clear-all-btn');
       const randomRow = document.getElementById('random-mode-row');
       const totalBadge = document.getElementById('total-active-badge');
@@ -4359,7 +4358,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       totalBadge.textContent = `${activeTracks.length} треков`;
 
       const hasBlocks = appState.blocks.length > 0;
-      starterBox.classList.toggle('hidden', hasBlocks);
       clearAllBtn.classList.toggle('hidden', !hasBlocks);
       randomRow.classList.toggle('hidden', !hasBlocks);
 
@@ -4993,9 +4991,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         }
         const twoPi = Math.PI * 2;
         let angle = Math.atan2(y, x) + Math.PI / 2 - wheelRotation;
-        angle = ((angle % twoPi) + twoPi) % twoPi;        const idx = Math.floor(angle / (twoPi / wheelSlices.length)) % wheelSlices.length;
-        const tr = wheelSlices[idx];
-        if (!tr) return;
+        angle = ((angle % twoPi) + twoPi) % twoPi;
+        const idx = Math.floor(angle / (twoPi / wheelSlices.length)) % wheelSlices.length;
+        const tr = wheelSlices[idx];        if (!tr) return;
 
         document.getElementById('tooltip-title').textContent = appState.gameMode === 'quiz'
           ? `🎧 Сектор #${idx + 1}`
