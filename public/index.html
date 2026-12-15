@@ -1964,7 +1964,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         throw new Error('В файле нет корректного списка блоков колеса.');
       }
       if (raw.blocks.length > 50) throw new Error('В колесе слишком много блоков (максимум 50).');
-      const safeText = (value, max = 240) => String(value ?? '').replace(/[\\u0000-\\u001f]/g, '').slice(0, max);
+      const safeText = (value, max = 240) => String(value ?? '').replace(/[\x00-\x1f]/g, '').slice(0, max);
       const safeUrl = (value) => {
         const text = String(value || '');
         return text.startsWith('https://') ? text.slice(0, 2000) : '';
