@@ -116,6 +116,30 @@ jobs:
           }
           console.log(`OK: Spotify status endpoint responds (credentials configured: ${status.available}).`);
 
+          const tidalStatusResponse = await get("/api/tidal/status");
+          const tidalStatus = await tidalStatusResponse.json();
+          if (typeof tidalStatus.available !== "boolean" ||
+              typeof tidalStatus.clientIdConfigured !== "boolean" ||
+              typeof tidalStatus.clientSecretConfigured !== "boolean") {
+            throw new Error("TIDAL status endpoint returned an unexpected response.");
+          }
+          console.log(`OK: TIDAL status endpoint responds (credentials configured: ${tidalStatus.available}).`);
+
+          if (tidalStatus.available) {
+            const tidalUrl = new URL("/api/tidal/search?q=Daft%20Punk&country=US", base);
+            const tidalResponse = await fetch(tidalUrl, { signal: AbortSignal.timeout(20000) });
+            const tidal = await tidalResponse.json().catch(() => ({}));
+            if (tidalResponse.ok && Array.isArray(tidal.tracks)) {
+              console.log(`OK: TIDAL catalog search responds (${tidal.tracks.length} results).`);
+            } else if (tidalResponse.status >= 500) {
+              console.warn(`WARNING: TIDAL credentials are present but catalog search is unavailable or not approved for this app: ${tidal.error || "upstream error"}`);
+            } else {
+              throw new Error(`TIDAL catalog endpoint returned an unexpected response (HTTP ${tidalResponse.status}): ${JSON.stringify(tidal).slice(0, 300)}`);
+            }
+          } else {
+            console.log("SKIP: TIDAL catalog search — TIDAL credentials are not configured.");
+          }
+
           const appleUrl = new URL("/api/itunes/search?q=Daft%20Punk&country=US&attribute=artistTerm", base);
           const appleResponse = await fetch(appleUrl, { signal: AbortSignal.timeout(20000) });
           const apple = await appleResponse.json().catch(() => ({}));
