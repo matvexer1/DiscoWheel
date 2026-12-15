@@ -12,6 +12,59 @@ async function addManualTrack(page, artist, title) {
   await expect(page.locator('#total-active-badge')).toContainText('трек');
 }
 
+
+async function inspectMobileLayout(page) {
+  return page.evaluate(() => {
+    const button = document.querySelector('#hub-spin-btn');
+    const modal = document.querySelector('#duel-modal');
+    const rect = element => {
+      if (!element) return null;
+      const r = element.getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+    };
+    const ancestors = [];
+    for (let element = button; element && ancestors.length < 9; element = element.parentElement) {
+      const style = getComputedStyle(element);
+      ancestors.push({
+        tag: element.tagName,
+        id: element.id,
+        className: typeof element.className === 'string' ? element.className.slice(0, 100) : '',
+        rect: rect(element),
+        scrollHeight: element.scrollHeight,
+        position: style.position,
+        overflowY: style.overflowY,
+        transform: style.transform
+      });
+    }
+    const hugeNodes = [...document.body.querySelectorAll('*')]
+      .map(element => ({ element, r: element.getBoundingClientRect() }))
+      .filter(({element, r}) => r.height > 10000 || Math.abs(r.top) > 100000 || Math.abs(r.bottom) > 100000)
+      .sort((a, b) => b.r.height - a.r.height)
+      .slice(0, 12)
+      .map(({element, r}) => ({
+        tag: element.tagName,
+        id: element.id,
+        className: typeof element.className === 'string' ? element.className.slice(0, 100) : '',
+        top: Math.round(r.top),
+        height: Math.round(r.height),
+        scrollHeight: element.scrollHeight
+      }));
+    return {
+      scrollY: Math.round(window.scrollY),
+      pageYOffset: Math.round(window.pageYOffset),
+      innerHeight: window.innerHeight,
+      documentHeight: document.documentElement.scrollHeight,
+      bodyHeight: document.body.scrollHeight,
+      htmlOverflowY: getComputedStyle(document.documentElement).overflowY,
+      bodyOverflowY: getComputedStyle(document.body).overflowY,
+      button: rect(button),
+      modal: { className: modal?.className, display: modal ? getComputedStyle(modal).display : null, rect: rect(modal) },
+      ancestors,
+      hugeNodes
+    };
+  });
+}
+
 async function preparePage(page) {
   await page.addInitScript(() => {
     try { localStorage.clear(); } catch (_) {}
@@ -126,8 +179,10 @@ test('duel preview, close and winner buttons work', async ({ page }) => {
   await page.locator('#mode-duel-btn').click();
   await page.locator('#speed-turbo-btn').click();
 
+  console.log('DUEL_BEFORE_OPEN', JSON.stringify(await inspectMobileLayout(page)));
   await page.locator('#hub-spin-btn').click();
   await expect(page.locator('#duel-modal')).toBeVisible({ timeout: 7_000 });
+  console.log('DUEL_OPEN', JSON.stringify(await inspectMobileLayout(page)));
 
   await page.locator('#duel-play-a').click();
   await expect(page.locator('#duel-play-label-a')).not.toContainText('Загрузка');
@@ -135,9 +190,11 @@ test('duel preview, close and winner buttons work', async ({ page }) => {
 
   await page.locator('#close-duel-modal').click();
   await expect(page.locator('#duel-modal')).toBeHidden();
+  console.log('DUEL_CLOSED', JSON.stringify(await inspectMobileLayout(page)));
 
   const spinButton = page.locator('#hub-spin-btn');
   await spinButton.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
+  console.log('DUEL_AFTER_SCROLL_INTO_VIEW', JSON.stringify(await inspectMobileLayout(page)));
   await expect(spinButton).toBeInViewport();
   await spinButton.click();
   await expect(page.locator('#duel-modal')).toBeVisible({ timeout: 7_000 });
