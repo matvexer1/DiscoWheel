@@ -1,0 +1,161 @@
+const { test, expect } = require('@playwright/test');
+
+async function addManualTrack(page, artist, title) {
+  await page.locator('#tab-track').click();
+  await page.locator('#toggle-manual-form-btn').click();
+  await page.locator('#manual-artist-input').fill(artist);
+  await page.locator('#manual-title-input').fill(title);
+  await page.locator('#manual-add-submit-btn').click();
+  await expect(page.locator('#total-active-badge')).toContainText('трек');
+}
+
+async function preparePage(page) {
+  await page.addInitScript(() => {
+    try { localStorage.clear(); } catch (_) {}
+  });
+
+  // Keep the suite deterministic and independent of third-party uptime.
+  await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.route('https://fonts.gstatic.com/**', route => route.abort());
+  await page.route('https://itunes.apple.com/**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ results: [] })
+  }));
+
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  await page.goto('/');
+  await expect(page.locator('#slots-slider')).toBeVisible();
+  await expect(page.locator('#search-btn')).toBeEnabled();
+
+  return pageErrors;
+}
+
+test('app initializes and its primary controls are interactive', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await expect(page.locator('#hub-spin-btn')).toBeDisabled();
+  await page.locator('#mode-duel-btn').click();
+  await expect(page.locator('#duel-status-bar')).toBeVisible();
+  await page.locator('#mode-normal-btn').click();
+  await expect(page.locator('#duel-status-bar')).toBeHidden();
+
+  await page.locator('#speed-turbo-btn').click();
+  await expect(page.locator('#speed-desc-badge')).toContainText('1.5 сек');
+
+  expect(pageErrors).toEqual([]);
+});
+
+test('manual track entry and slot count slider/input stay in sync', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await addManualTrack(page, 'Test Artist', 'First Track');
+  await addManualTrack(page, 'Test Artist', 'Second Track');
+  await addManualTrack(page, 'Test Artist', 'Third Track');
+
+  await page.locator('#slots-input').fill('2');
+  await page.locator('#slots-input').dispatchEvent('change');
+  await expect(page.locator('#slots-badge')).toContainText('2 из 3 треков');
+
+  await page.locator('#slots-slider').evaluate(element => {
+    element.value = '3';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.locator('#slots-input')).toHaveValue('3');
+  await expect(page.locator('#slots-badge')).toContainText('3 из 3 треков');
+
+  expect(pageErrors).toEqual([]);
+});
+
+test('normal spin opens the result modal and its actions work', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await addManualTrack(page, 'Test Artist', 'First Track');
+  await addManualTrack(page, 'Test Artist', 'Second Track');
+  await page.locator('#speed-turbo-btn').click();
+
+  await expect(page.locator('#hub-spin-btn')).toBeEnabled();
+  await page.locator('#hub-spin-btn').click();
+  await expect(page.locator('#winner-modal')).toBeVisible({ timeout: 7_000 });
+
+  await page.locator('#res-respin-btn').click();
+  await expect(page.locator('#winner-modal')).toBeHidden();
+  await expect(page.locator('#hub-spin-btn')).toBeDisabled();
+  await expect(page.locator('#winner-modal')).toBeVisible({ timeout: 7_000 });
+
+  await page.locator('#res-remove-btn').click();
+  await expect(page.locator('#winner-modal')).toBeHidden();
+  await expect(page.locator('#total-active-badge')).toContainText('1 трек');
+
+  expect(pageErrors).toEqual([]);
+});
+
+test('duel preview, close and winner buttons work', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await addManualTrack(page, 'Test Artist', 'First Track');
+  await addManualTrack(page, 'Test Artist', 'Second Track');
+  await page.locator('#mode-duel-btn').click();
+  await page.locator('#speed-turbo-btn').click();
+
+  await page.locator('#hub-spin-btn').click();
+  await expect(page.locator('#duel-modal')).toBeVisible({ timeout: 7_000 });
+
+  await page.locator('#duel-play-a').click();
+  await expect(page.locator('#duel-play-label-a')).toContainText('Нет превью');
+
+  await page.locator('#close-duel-modal').click();
+  await expect(page.locator('#duel-modal')).toBeHidden();
+
+  await page.locator('#hub-spin-btn').click();
+  await expect(page.locator('#duel-modal')).toBeVisible({ timeout: 7_000 });
+  await page.locator('#duel-pick-a').click();
+
+  await expect(page.locator('#duel-modal')).toBeHidden();
+  await expect(page.locator('#winner-modal')).toBeVisible();
+  await page.locator('#close-winner-modal').click();
+  await expect(page.locator('#winner-modal')).toBeHidden();
+
+  expect(pageErrors).toEqual([]);
+});
+
+test('Genius search displays results through the same-origin Worker endpoint', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await page.route('**/api/genius/search?*', async route => {
+    const requestUrl = new URL(route.request().url());
+    const path = requestUrl.searchParams.get('path') || '';
+    const isArtistSearch = path.startsWith('/search/artist');
+    const result = {
+      id: 98765,
+      name: 'DiscoWheel Test Artist',
+      image_url: '',
+      is_verified: true
+    };
+    const response = {
+      response: {
+        sections: [{
+          hits: isArtistSearch
+            ? [{ result }]
+            : [{ type: 'artist', result }]
+        }]
+      }
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(response)
+    });
+  });
+
+  await page.locator('#search-input').fill('DiscoWheel Test Artist');
+  await page.locator('#search-btn').click();
+
+  await expect(page.locator('#search-results-wrap')).toBeVisible();
+  await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
+
+  expect(pageErrors).toEqual([]);
+});
