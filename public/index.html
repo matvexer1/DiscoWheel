@@ -2100,7 +2100,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const region = match && match[1] ? match[1] : 'US';
       const supported = new Set(['US', 'GB', 'EE', 'PL', 'DE', 'FR', 'CA', 'AU', 'JP', 'NL', 'SE', 'FI', 'NO', 'DK', 'ES', 'IT', 'IE', 'AT', 'CH', 'CZ', 'LT', 'LV']);
       const primary = supported.has(region) ? region : 'US';
-      return primary === 'US' ? ['US'] : [primary, 'US'];
+      // One storefront per import. A second fallback storefront doubles traffic
+      // and can push the public Search API over its approximate 20-calls/min limit.
+      return [primary];
     }
 
     async function fetchAppleCatalogResults(tracks, searchContext = {}) {
