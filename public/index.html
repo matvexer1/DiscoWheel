@@ -2463,13 +2463,14 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const from = filters.yearFrom ? Number(filters.yearFrom) : null;
       const to = filters.yearTo ? Number(filters.yearTo) : null;
       return (Array.isArray(tracks) ? tracks : []).filter((track) => {
-        const text = normalizeCatalogText([
+        const rawText = [
           track.displayTitle, track.cleanTitle, track.albumTitle
-        ].filter(Boolean).join(' '));
-        if (filters.excludeRemixes && /(remix|rework|ремикс)/i.test(text)) return false;
-        if (filters.excludeLive && /(live|concert|жив(ой|ое|ая|ые)?|концерт)/i.test(text)) return false;
-        if (filters.excludeInstrumentals && /(instrumental|inst version|инструментал|минус)/i.test(text)) return false;
-        if (filters.excludeSkits && /(skit|interlude|intro|outro|скит|интерлюд|интро|аутро)/i.test(text)) return false;
+        ].filter(Boolean).join(' ').toLowerCase();
+        const text = normalizeCatalogText(rawText);
+        if (filters.excludeRemixes && (/\b(remix|rework)\b/i.test(text) || /ремикс/i.test(rawText))) return false;
+        if (filters.excludeLive && (/\b(live|concert)\b/i.test(text) || /жив(ой|ое|ая|ые)?|концерт/i.test(rawText))) return false;
+        if (filters.excludeInstrumentals && (/\b(instrumental|instrumentals)\b/i.test(text) || /инструментал|минус/i.test(rawText))) return false;
+        if (filters.excludeSkits && (/\b(skit|interlude|intro|outro)\b/i.test(text) || /скит|интерлюд|интро|аутро/i.test(rawText))) return false;
         if (from !== null || to !== null) {
           const year = Number.parseInt(String(track.releaseYear || '').slice(0, 4), 10) || 0;
           if (!year || (from !== null && year < from) || (to !== null && year > to)) return false;
