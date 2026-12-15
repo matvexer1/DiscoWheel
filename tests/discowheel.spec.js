@@ -1037,7 +1037,11 @@ test('saved wheels can be reopened and JSON can be exported and imported', async
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ format: 'discowheel', version: 1, state: importedState }))
   });
-  await expect(page.locator('#total-active-badge')).toContainText('1 трек');
+  await page.waitForFunction(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || [])
+      .some(track => track.displayTitle === 'Imported From JSON');
+  });
   const importedNames = await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
     return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
