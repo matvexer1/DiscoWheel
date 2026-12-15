@@ -2,7 +2,10 @@ const { test, expect } = require('@playwright/test');
 
 async function addManualTrack(page, artist, title) {
   await page.locator('#tab-track').click();
-  await page.locator('#toggle-manual-form-btn').click();
+  if (await page.locator('#manual-track-inline-form').isHidden()) {
+    await page.locator('#toggle-manual-form-btn').click();
+  }
+  await expect(page.locator('#manual-track-inline-form')).toBeVisible();
   await page.locator('#manual-artist-input').fill(artist);
   await page.locator('#manual-title-input').fill(title);
   await page.locator('#manual-add-submit-btn').click();
@@ -21,6 +24,7 @@ async function preparePage(page) {
   await page.route('https://itunes.apple.com/**', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' },
     body: JSON.stringify({ results: [] })
   }));
 
