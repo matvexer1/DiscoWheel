@@ -421,6 +421,35 @@ test('artist catalog verification falls back to artist-term songs when Apple has
 });
 
 
+test('artist search falls back to transliterated Apple artist name when Genius is blocked', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await page.route('**/api/genius/search?*', route => route.fulfill({
+    status: 502, contentType: 'application/json',
+    body: JSON.stringify({ error: 'Genius unavailable' })
+  }));
+
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const url = new URL(route.request().url());
+    const callback = url.searchParams.get('callback');
+    const term = url.searchParams.get('term') || '';
+    const entity = url.searchParams.get('entity');
+    const results = entity === 'musicArtist' && term === 'Slava KPSS'
+      ? [{ artistId: 1156448492, artistName: 'Slava KPSS' }]
+      : [];
+    return route.fulfill({
+      status: 200, contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.locator('#search-input').fill('Слава КПСС');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('Slava KPSS', { timeout: 10000 });
+  await expect(page.locator('#search-results-list')).toContainText('Артист из каталога Apple Music');
+  expect(pageErrors).toEqual([]);
+});
+
+
 test('Apple artist lookup matches Cyrillic Genius names to Latin Apple artist names', async ({ page }) => {
   await page.route('**/api/spotify/status', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
