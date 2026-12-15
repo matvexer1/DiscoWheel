@@ -2061,11 +2061,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
     function normalizeCatalogText(value) {
       return transliterateCatalogText(value).toLowerCase()
-        .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/&/g, 'and')
-        .replace(/[’'\\u0060\\u2019]/g, '')
+        .replace(/[’'`]/g, '')
         .replace(/[^a-z0-9]+/gi, ' ')
-        .trim().replace(/\\s+/g, ' ');
+        .trim().replace(/\s+/g, ' ');
     }
     function normalizedCatalogTitle(value) {
       const stripped = typeof stripFeatFromTitle === 'function' ? stripFeatFromTitle(String(value || '')) : String(value || '');
