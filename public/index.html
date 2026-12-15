@@ -2880,6 +2880,14 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
     async function addArtistDiscographyById(artistId, artistName, includeFeats = true, customWeight = 1, customColor = null) {
       stopEarlyRequested = false;
+      // Prefer the complete Apple artist -> releases -> tracks catalogue.
+      // Genius artist-song endpoints may expose only a short popularity slice;
+      // importing that list as a discography silently leaves users with 1-3 songs.
+      const appleCatalogAdded = await addArtistDiscographyByAppleId(
+        null, artistName, includeFeats, customWeight, customColor, false
+      );
+      if (appleCatalogAdded) return;
+
       showStatusBar(`Загружаем треки с Genius: ${artistName}...`, 25, true);
 
       try {
@@ -2972,7 +2980,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       }
     }
 
-    async function addArtistDiscographyByAppleId(artistId, artistName, includeFeats = true, customWeight = 1, customColor = null) {
+    async function addArtistDiscographyByAppleId(artistId, artistName, includeFeats = true, customWeight = 1, customColor = null, showFailure = true) {
       stopEarlyRequested = false;
       showStatusBar(`Загружаем релизы из Apple Music: ${artistName}...`, 35, true);
 
@@ -3068,7 +3076,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         return true;
       } catch (error) {
         hideStatusBar();
-        showErrorBanner(`Не удалось загрузить каталог Apple Music для «${artistName}»: ${String(error?.message || 'ошибка сети').slice(0, 240)}`, () => addArtistDiscographyByAppleId(artistId, artistName, includeFeats, customWeight, customColor));
+        if (showFailure) {
+          showErrorBanner(`Не удалось загрузить каталог Apple Music для «${artistName}»: ${String(error?.message || 'ошибка сети').slice(0, 240)}`, () => addArtistDiscographyByAppleId(artistId, artistName, includeFeats, customWeight, customColor, true));
+        }
         return false;
       }
     }
