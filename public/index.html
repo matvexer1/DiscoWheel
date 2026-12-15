@@ -2533,14 +2533,14 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const languageTags = Array.isArray(navigator.languages) && navigator.languages.length
         ? navigator.languages
         : [navigator.language || ''];
+      let preferred = '';
 
       const primaryTag = String(navigator.language || languageTags[0] || '').toUpperCase();
       const primaryMatch = primaryTag.match(/-([A-Z]{2})(?:-|$)/);
-      if (primaryMatch && supported.has(primaryMatch[1])) return [primaryMatch[1]];
+      if (primaryMatch && supported.has(primaryMatch[1])) preferred = primaryMatch[1];
 
-      // A Russian UI language does not tell us which Apple storefront the
-      // device uses. Use the device time zone as a regional hint before
-      // considering secondary display languages such as en-US.
+      // A Russian UI language does not identify the Apple storefront. Use
+      // the device time zone as the regional hint before secondary languages.
       const timeZoneCountries = {
         'Europe/Berlin': 'DE',
         'Europe/Warsaw': 'PL',
@@ -2565,18 +2565,27 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         'Asia/Tokyo': 'JP'
       };
 
-      try {
-        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const timeZoneCountry = timeZoneCountries[timeZone];
-        if (timeZoneCountry && supported.has(timeZoneCountry)) return [timeZoneCountry];
-      } catch (_) {}
-
-      for (const tag of languageTags) {
-        const match = String(tag).toUpperCase().match(/-([A-Z]{2})(?:-|$)/);
-        if (match && supported.has(match[1])) return [match[1]];
+      if (!preferred) {
+        try {
+          const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+          const timeZoneCountry = timeZoneCountries[timeZone];
+          if (timeZoneCountry && supported.has(timeZoneCountry)) preferred = timeZoneCountry;
+        } catch (_) {}
       }
 
-      return ['US'];
+      if (!preferred) {
+        for (const tag of languageTags) {
+          const match = String(tag).toUpperCase().match(/-([A-Z]{2})(?:-|$)/);
+          if (match && supported.has(match[1])) {
+            preferred = match[1];
+            break;
+          }
+        }
+      }
+
+      // Some releases have preview metadata only in selected storefronts.
+      // Search the preferred region first, then broad fallback catalogs.
+      return [...new Set([preferred || 'US', 'US', 'GB'])];
     }
 
     const appleBrowserSearchCache = new Map();
@@ -4694,16 +4703,23 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       }
     }
 
+    function hasFreshNegativePreviewCache(track) {
+      if (!track || track.previewChecked !== true) return false;
+      const checkedAt = Number(track.previewCheckedAt || 0);
+      const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
+      return checkedAt > 0 && Date.now() - checkedAt < maxAgeMs;
+    }
+
     async function resolvePreviewUrlForTrack(track) {
       if (track.previewVerified === true && isSafeApplePreviewUrl(track.previewUrl)) {
         return track.previewUrl;
       }
 
-      // Old versions sometimes cached the first search result even when its
-      // artist did not match. Never reuse that URL.
+      // A negative result is temporary: catalogs and storefront availability
+      // change. Old entries without a timestamp are rechecked immediately.
       track.previewUrl = '';
       track.previewVerified = false;
-      if (track.previewChecked === true) return '';
+      if (hasFreshNegativePreviewCache(track)) return '';
 
       try {
         const data = await fetchAppleCatalogResults([track], { kind: 'single' });
@@ -4716,6 +4732,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           track.previewUrl = exact.previewUrl;
           track.previewVerified = true;
           track.previewChecked = true;
+          track.previewCheckedAt = Date.now();
           if (!track.coverUrl && exact.artworkUrl100) {
             track.coverUrl = formatHighResCover(exact.artworkUrl100);
           }
@@ -4727,6 +4744,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         // real "no preview" result. Network/incomplete responses remain retryable.
         if (!data.incomplete) {
           track.previewChecked = true;
+          track.previewCheckedAt = Date.now();
           saveAppState();
         }
         return '';
@@ -5367,7 +5385,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         const checked = tr.enabled && !tr.excluded;
         const isLoading = editorPreviewLoadingTrackUid === tr.uid;
         const isPlaying = editorPreviewTrackUid === tr.uid && !editorPreviewAudio.paused;
-        const noExactPreview = tr.previewChecked === true && !(tr.previewVerified === true && isSafeApplePreviewUrl(tr.previewUrl));
+        const noExactPreview = hasFreshNegativePreviewCache(tr) && !(tr.previewVerified === true && isSafeApplePreviewUrl(tr.previewUrl));
         const previewLabel = isLoading ? '…' : isPlaying ? 'Ⅱ' : noExactPreview ? '—' : '▶';
         const previewTitle = isLoading
           ? 'Ищем точное превью в Apple Music…'
