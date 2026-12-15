@@ -1,6 +1,9 @@
 let cachedSpotifyToken = null;
 let spotifyTokenExpiresAt = 0;
 let tokenRequestInFlight = null;
+let cachedTidalToken = null;
+let tidalTokenExpiresAt = 0;
+let tidalTokenRequestInFlight = null;
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -37,6 +40,141 @@ async function getSpotifyToken(env) {
   } finally {
     tokenRequestInFlight = null;
   }
+}
+
+async function getTidalToken(env) {
+  if (cachedTidalToken && Date.now() < tidalTokenExpiresAt) return cachedTidalToken;
+  if (tidalTokenRequestInFlight) return tidalTokenRequestInFlight;
+
+  tidalTokenRequestInFlight = (async () => {
+    const credentials = btoa(`${env.TIDAL_CLIENT_ID}:${env.TIDAL_CLIENT_SECRET}`);
+    const response = await fetch("https://auth.tidal.com/v1/oauth2/token", {
+      method: "POST",
+      headers: {
+        "Authorization": `Basic ${credentials}`,
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: "grant_type=client_credentials"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      throw new Error(data.error_description || data.error || `TIDAL token request failed (${response.status})`);
+    }
+    cachedTidalToken = data.access_token;
+    tidalTokenExpiresAt = Date.now() + Math.max(60, Number(data.expires_in || 86400) - 90) * 1000;
+    return cachedTidalToken;
+  })();
+
+  try {
+    return await tidalTokenRequestInFlight;
+  } finally {
+    tidalTokenRequestInFlight = null;
+  }
+}
+
+function tidalDurationToMs(value) {
+  const match = /^PT(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?$/i.exec(String(value || ""));
+  if (!match) return 0;
+  const hours = Number(match[1] || 0);
+  const minutes = Number(match[2] || 0);
+  const seconds = Number(match[3] || 0);
+  return Math.round((hours * 3600 + minutes * 60 + seconds) * 1000);
+}
+
+async function tidalSearch(request, env) {
+  if (!env.TIDAL_CLIENT_ID || !env.TIDAL_CLIENT_SECRET) {
+    return json({ error: "TIDAL server credentials are not configured." }, 503);
+  }
+
+  const incoming = new URL(request.url);
+  const query = (incoming.searchParams.get("q") || "").trim();
+  const country = (incoming.searchParams.get("country") || "US").toUpperCase();
+
+  if (!query || query.length > 256) {
+    return json({ error: "A search query is required (max 256 characters)." }, 400);
+  }
+  if (!/^[A-Z]{2}$/.test(country)) {
+    return json({ error: "A valid two-letter country code is required." }, 400);
+  }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let token;
+    try {
+      token = await getTidalToken(env);
+    } catch (error) {
+      return json({ error: error.message || "Could not authenticate with TIDAL." }, 502);
+    }
+
+    const target = new URL("https://openapi.tidal.com/v2/searchResults");
+    target.searchParams.set("filter[query]", query);
+    target.searchParams.set("countryCode", country);
+    target.searchParams.set("include", "tracks.artists");
+
+    const upstream = await fetch(target.toString(), {
+      headers: {
+        "Accept": "application/vnd.api+json",
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/vnd.api+json"
+      },
+      cf: { cacheEverything: true, cacheTtl: 300 }
+    });
+
+    if (upstream.status === 401 && attempt === 0) {
+      cachedTidalToken = null;
+      tidalTokenExpiresAt = 0;
+      continue;
+    }
+
+    const rawBody = await upstream.text();
+    if (!upstream.ok) {
+      let detail = "";
+      try {
+        const errorData = JSON.parse(rawBody);
+        detail = errorData.errors?.[0]?.detail || errorData.errors?.[0]?.code || "";
+      } catch (_) {}
+      const status = upstream.status === 429 ? 503 : 502;
+      return json({
+        error: `TIDAL returned HTTP ${upstream.status}.${detail ? " " + detail : ""}`
+      }, status);
+    }
+
+    let data;
+    try {
+      data = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "TIDAL returned an invalid response." }, 502);
+    }
+    if (!data || !Array.isArray(data.data) || !Array.isArray(data.included || [])) {
+      return json({ error: "TIDAL returned an unexpected catalog response." }, 502);
+    }
+
+    const included = data.included || [];
+    const artistsById = new Map(
+      included
+        .filter(item => item && item.type === "artists" && item.id)
+        .map(item => [String(item.id), String(item.attributes?.name || "")])
+    );
+    const tracks = included
+      .filter(item => item && item.type === "tracks" && item.attributes)
+      .map(item => {
+        const artistLinks = item.relationships?.artists?.data || [];
+        const artists = artistLinks
+          .map(link => artistsById.get(String(link.id)) || "")
+          .filter(Boolean)
+          .map(name => ({ name }));
+        return {
+          name: String(item.attributes.title || ""),
+          artists,
+          duration_ms: tidalDurationToMs(item.attributes.duration),
+          accessType: String(item.attributes.accessType || "")
+        };
+      })
+      .filter(track => track.name && track.artists.length);
+
+    return json({ tracks }, 200, { "Cache-Control": "public, max-age=120" });
+  }
+
+  return json({ error: "TIDAL authorization expired. Please retry." }, 502);
 }
 
 async function geniusSearch(request) {
@@ -207,6 +345,21 @@ export default {
     if (url.pathname === "/api/itunes/search") {
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405, { Allow: "GET" });
       return itunesSearch(request);
+    }
+
+    if (url.pathname === "/api/tidal/status") {
+      const clientIdConfigured = Boolean(env.TIDAL_CLIENT_ID && String(env.TIDAL_CLIENT_ID).trim());
+      const clientSecretConfigured = Boolean(env.TIDAL_CLIENT_SECRET && String(env.TIDAL_CLIENT_SECRET).trim());
+      return json({
+        available: clientIdConfigured && clientSecretConfigured,
+        clientIdConfigured,
+        clientSecretConfigured
+      });
+    }
+
+    if (url.pathname === "/api/tidal/search") {
+      if (request.method !== "GET") return json({ error: "Method not allowed." }, 405, { Allow: "GET" });
+      return tidalSearch(request, env);
     }
 
     if (url.pathname === "/api/spotify/status") {
