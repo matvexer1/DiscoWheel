@@ -2048,15 +2048,25 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       spotifyServiceInitialized = true;
     }
 
-    function normalizeCatalogText(value) {
-      return String(value || '').toLowerCase()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/&/g, 'and')
-        .replace(/[’'\u0060\u2019]/g, '')
-        .replace(/[^a-z0-9а-яё]+/gi, ' ')
-        .trim().replace(/\s+/g, ' ');
+    function transliterateCatalogText(value) {
+      const map = {
+        а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo',
+        ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
+        н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u',
+        ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch',
+        ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya'
+      };
+      return String(value || '').replace(/[А-ЯЁа-яё]/g, char => map[char.toLowerCase()] ?? char);
     }
 
+    function normalizeCatalogText(value) {
+      return transliterateCatalogText(value).toLowerCase()
+        .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/&/g, 'and')
+        .replace(/[’'\\u0060\\u2019]/g, '')
+        .replace(/[^a-z0-9]+/gi, ' ')
+        .trim().replace(/\\s+/g, ' ');
+    }
     function normalizedCatalogTitle(value) {
       const stripped = typeof stripFeatFromTitle === 'function' ? stripFeatFromTitle(String(value || '')) : String(value || '');
       return normalizeCatalogText(stripped);
@@ -2202,24 +2212,37 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     async function fetchAppleArtistLookupResults(artistName, country, knownArtistId = null) {
       let artistId = knownArtistId;
       if (!artistId) {
-        const artistUrl = new URL('https://itunes.apple.com/search');
-        artistUrl.searchParams.set('term', artistName);
-        artistUrl.searchParams.set('country', country);
-        artistUrl.searchParams.set('media', 'music');
-        artistUrl.searchParams.set('entity', 'musicArtist');
-        artistUrl.searchParams.set('limit', '10');
+        const expectedName = normalizeCatalogText(artistName);
+        const searchTerms = [...new Set([
+          String(artistName || '').trim(),
+          transliterateCatalogText(artistName).trim()
+        ].filter(Boolean))];
 
-        const artistData = await requestAppleCatalogJsonp(artistUrl);
-        if (!Array.isArray(artistData.results)) {
-          throw new Error('Apple Music/iTunes не вернул список артистов.');
+        // Some Russian performers are indexed under their Latin stage name
+        // even when Genius and the user-facing search use Cyrillic.
+        for (const searchTerm of searchTerms) {
+          const artistUrl = new URL('https://itunes.apple.com/search');
+          artistUrl.searchParams.set('term', searchTerm);
+          artistUrl.searchParams.set('country', country);
+          artistUrl.searchParams.set('media', 'music');
+          artistUrl.searchParams.set('entity', 'musicArtist');
+          artistUrl.searchParams.set('limit', '10');
+
+          const artistData = await requestAppleCatalogJsonp(artistUrl);
+          if (!Array.isArray(artistData.results)) {
+            throw new Error('Apple Music/iTunes не вернул список артистов.');
+          }
+
+          const artist = artistData.results.find(item =>
+            item && item.artistId && normalizeCatalogText(item.artistName) === expectedName
+          );
+          if (artist) {
+            artistId = artist.artistId;
+            break;
+          }
         }
 
-        const expectedName = normalizeCatalogText(artistName);
-        const artist = artistData.results.find(item =>
-          item && item.artistId && normalizeCatalogText(item.artistName) === expectedName
-        );
-        if (!artist) return null;
-        artistId = artist.artistId;
+        if (!artistId) return null;
       }
 
       // First list the artist's releases (albums and singles). An artist-level
@@ -2311,6 +2334,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       // Album and single imports continue to use a focused text search.
       for (const country of countries) {
         let usedArtistLookup = false;
+        let artistLookupError = '';
         if (kind === 'artist') {
           try {
             const artistResults = await fetchAppleArtistLookupResults(query, country);
@@ -2318,11 +2342,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
               allResults.push(...artistResults);
               successfulStores++;
               usedArtistLookup = true;
-            } else {
-              errors.push('Apple Music/iTunes: не удалось однозначно найти профиль артиста для полного каталога.');
             }
+            // No exact artist profile is not a request failure: the complete
+            // artist-term song search below can still verify Genius entries.
           } catch (error) {
-            errors.push(error && error.message ? error.message : 'ошибка Apple Music/iTunes lookup');
+            artistLookupError = error && error.message ? error.message : 'ошибка Apple Music/iTunes lookup';
           }
         }
 
@@ -2341,10 +2365,15 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           if (!Array.isArray(data.results)) {
             throw new Error('Apple Music/iTunes вернул некорректный список треков.');
           }
+          const reportedCount = Number(data.resultCount);
+          if (Number.isFinite(reportedCount) && reportedCount > data.results.length) {
+            throw new Error('Apple Music/iTunes ограничил поиск первыми 200 результатами. Невозможно гарантировать полную проверку каталога; импорт остановлен.');
+          }
           successfulStores++;
           allResults.push(...data.results);
         } catch (error) {
-          errors.push(error && error.message ? error.message : 'ошибка Apple Music/iTunes');
+          const fallbackError = error && error.message ? error.message : 'ошибка Apple Music/iTunes';
+          errors.push([artistLookupError, fallbackError].filter(Boolean).join('; '));
         }
       }
 
@@ -2940,9 +2969,25 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       try {
         const storefront = getAppleStorefronts()[0] || 'US';
-        const rawTracks = await fetchAppleArtistLookupResults(artistName, storefront, artistId);
+        let rawTracks = null;
+        let artistLookupError = null;
+        try {
+          rawTracks = await fetchAppleArtistLookupResults(artistName, storefront, artistId);
+        } catch (error) {
+          artistLookupError = error;
+        }
         if (!Array.isArray(rawTracks) || !rawTracks.length) {
-          throw new Error('Apple Music не вернул песни этого исполнителя.');
+          const fallbackData = await fetchAppleCatalogResults([], { kind: 'artist', name: artistName });
+          if (fallbackData.incomplete) {
+            throw new Error([
+              artistLookupError && artistLookupError.message,
+              fallbackData.error
+            ].filter(Boolean).join('; ') || 'Apple Music не смог полностью проверить песни артиста.');
+          }
+          rawTracks = fallbackData.results;
+        }
+        if (!Array.isArray(rawTracks) || !rawTracks.length) {
+          throw new Error('Apple Music не вернул полноформатные песни этого исполнителя.');
         }
 
         const expectedArtist = normalizeCatalogText(artistName);
