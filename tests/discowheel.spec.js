@@ -233,13 +233,15 @@ test('TIDAL catalog Worker validates requests and reports missing credentials', 
 });
 
 test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet tracks', async ({ page }) => {
-  const pageErrors = await preparePage(page);
-
+  // The app checks catalog availability during initial page load, so register this
+  // mock before preparePage navigates to the site.
   await page.route('**/api/tidal/status', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ available: true, clientIdConfigured: true, clientSecretConfigured: true })
   }));
+
+  const pageErrors = await preparePage(page);
 
   await page.route('**/api/spotify/status', route => route.fulfill({
     status: 200,
