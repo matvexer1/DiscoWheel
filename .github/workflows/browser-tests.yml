@@ -80,3 +80,60 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+
+      - name: Smoke-test deployed public site and APIs
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          SMOKE_BASE_URL: https://discowheel.disco-wheel.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.SMOKE_BASE_URL;
+          if (!base) throw new Error("SMOKE_BASE_URL is missing.");
+
+          async function get(path) {
+            const url = new URL(path, base);
+            const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+            if (!response.ok) {
+              const body = (await response.text()).slice(0, 300);
+              throw new Error(`${url.pathname} returned HTTP ${response.status}: ${body}`);
+            }
+            return response;
+          }
+
+          const page = await get("/");
+          const html = await page.text();
+          if (!page.headers.get("content-type")?.includes("text/html") || !/<html[\s>]/i.test(html)) {
+            throw new Error("The public homepage did not return an HTML document.");
+          }
+          console.log("OK: public homepage returns HTML.");
+
+          const statusResponse = await get("/api/spotify/status");
+          const status = await statusResponse.json();
+          if (typeof status.available !== "boolean" ||
+              typeof status.clientIdConfigured !== "boolean" ||
+              typeof status.clientSecretConfigured !== "boolean") {
+            throw new Error("Spotify status endpoint returned an unexpected response.");
+          }
+          console.log(`OK: Spotify status endpoint responds (credentials configured: ${status.available}).`);
+
+          const appleResponse = await get("/api/itunes/search?q=Daft%20Punk&country=US&attribute=artistTerm");
+          const apple = await appleResponse.json();
+          if (!Array.isArray(apple.results)) {
+            throw new Error("Apple catalog endpoint returned an unexpected response.");
+          }
+          console.log(`OK: Apple catalog endpoint responds (${apple.results.length} results).`);
+
+          const geniusPath = encodeURIComponent("search/multi?q=Daft%20Punk");
+          const geniusUrl = new URL(`/api/genius/search?path=${geniusPath}`, base);
+          const geniusResponse = await fetch(geniusUrl, { signal: AbortSignal.timeout(20000) });
+          if (geniusResponse.ok) {
+            const genius = await geniusResponse.json();
+            if (!genius.response) throw new Error("Genius returned an unexpected successful response.");
+            console.log("OK: Genius search endpoint and upstream respond.");
+          } else if (geniusResponse.status >= 500) {
+            console.warn(`WARNING: Genius upstream currently responds with HTTP ${geniusResponse.status}; site deployment itself is healthy.`);
+          } else {
+            const body = (await geniusResponse.text()).slice(0, 300);
+            throw new Error(`Genius route returned HTTP ${geniusResponse.status}: ${body}`);
+          }
+          NODE
