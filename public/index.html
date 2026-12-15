@@ -2079,7 +2079,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const actualTitle = normalizedCatalogTitle(provider === 'apple' ? candidate.trackName : candidate.name);
       const expectedArtist = normalizeCatalogText(getPrimaryArtistForCatalog(track));
       const actualArtists = provider === 'apple'
-        ? [candidate.artistName || '']
+        ? String(candidate.artistName || '').split(/\\s*(?:,|&|\\/|\\+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bx\\b|при участии)\\s*/i)
         : (Array.isArray(candidate.artists) ? candidate.artists.map(artist => artist && artist.name ? artist.name : '') : []);
       if (!expectedTitle || !expectedArtist || expectedTitle !== actualTitle) return false;
       if (!actualArtists.some(name => normalizeCatalogText(name) === expectedArtist)) return false;
@@ -2159,6 +2159,44 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
     }
 
+    async function fetchAppleArtistLookupResults(artistName, country) {
+      const artistUrl = new URL('https://itunes.apple.com/search');
+      artistUrl.searchParams.set('term', artistName);
+      artistUrl.searchParams.set('country', country);
+      artistUrl.searchParams.set('media', 'music');
+      artistUrl.searchParams.set('entity', 'musicArtist');
+      artistUrl.searchParams.set('limit', '10');
+
+      const artistData = await requestAppleCatalogJsonp(artistUrl);
+      if (!Array.isArray(artistData.results)) {
+        throw new Error('Apple Music/iTunes не вернул список артистов.');
+      }
+
+      const expectedName = normalizeCatalogText(artistName);
+      const artist = artistData.results.find(item =>
+        item && item.artistId && normalizeCatalogText(item.artistName) === expectedName
+      );
+      if (!artist) return null;
+
+      // ID-based lookup returns the artist's catalog songs rather than only
+      // the small, relevance-ranked subset from a text search.
+      const lookupUrl = new URL('https://itunes.apple.com/lookup');
+      lookupUrl.searchParams.set('id', String(artist.artistId));
+      lookupUrl.searchParams.set('country', country);
+      lookupUrl.searchParams.set('entity', 'song');
+      lookupUrl.searchParams.set('limit', '200');
+
+      const lookupData = await requestAppleCatalogJsonp(lookupUrl);
+      if (!Array.isArray(lookupData.results)) {
+        throw new Error('Apple Music/iTunes не вернул каталог треков артиста.');
+      }
+
+      return lookupData.results.filter(item =>
+        item && item.trackName && item.artistName &&
+        (item.wrapperType === 'track' || item.kind === 'song')
+      );
+    }
+
     async function fetchAppleCatalogResults(tracks, searchContext = {}) {
       const kind = searchContext.kind || 'single';
       const firstTrack = tracks[0] || {};
@@ -2175,9 +2213,28 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const errors = [];
       let successfulStores = 0;
 
-      // Search once per artist/album rather than once per track: Apple's Search API
-      // is limited to approximately 20 requests per minute.
+      // Prefer Apple's ID-based artist lookup for complete discography coverage.
+      // Keep the text-search route for albums and individual tracks, and as a
+      // clearly marked fallback when an exact Apple artist profile is unavailable.
       for (const country of countries) {
+        let usedArtistLookup = false;
+        if (kind === 'artist') {
+          try {
+            const artistResults = await fetchAppleArtistLookupResults(query, country);
+            if (artistResults) {
+              allResults.push(...artistResults);
+              successfulStores++;
+              usedArtistLookup = true;
+            } else {
+              errors.push('Apple Music/iTunes: не удалось однозначно найти профиль артиста для полного каталога.');
+            }
+          } catch (error) {
+            errors.push(error && error.message ? error.message : 'ошибка Apple Music/iTunes lookup');
+          }
+        }
+
+        if (usedArtistLookup) continue;
+
         try {
           const url = new URL('https://itunes.apple.com/search');
           url.searchParams.set('term', query);
@@ -2186,10 +2243,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           url.searchParams.set('entity', 'song');
           url.searchParams.set('limit', '200');
           if (attribute) url.searchParams.set('attribute', attribute);
-          // Apple documents JSONP for cross-site browser searches. Calling it
-          // from each visitor avoids routing every user's traffic through the
-          // same Worker IP, which was triggering shared HTTP 429 responses.
+          // JSONP is Apple's documented cross-site browser search mechanism.
           const data = await requestAppleCatalogJsonp(url);
+          if (!Array.isArray(data.results)) {
+            throw new Error('Apple Music/iTunes вернул некорректный список треков.');
+          }
           successfulStores++;
           allResults.push(...data.results);
         } catch (error) {
