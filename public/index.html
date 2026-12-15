@@ -2086,7 +2086,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       const candidateTitle = provider === 'apple' ? candidate.trackName : candidate.name;
       if (hasSuspiciousReleaseLabel(candidateTitle)) return false;
-      if (provider === 'tidal' && candidate.accessType && String(candidate.accessType).toUpperCase() !== 'PUBLIC') return false;
+      if (provider === 'tidal' && String(candidate.accessType || '').toUpperCase() !== 'PUBLIC') return false;
 
       const durationMs = Number(provider === 'apple' ? candidate.trackTimeMillis : candidate.duration_ms);
       // Short catalogue entries are treated as snippets for this import-cleaning use case.
