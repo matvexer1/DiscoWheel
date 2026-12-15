@@ -318,9 +318,10 @@ test('catalog filtering keeps exact full-length Apple matches and removes unconf
   await page.locator('.add-search-item-btn').first().click();
 
   await expect(page.locator('#total-active-badge')).toContainText('1 трек', { timeout: 10000 });
-  await expect(page.locator('#editor-tracks-list')).toContainText('Confirmed Song');
-  await expect(page.locator('#editor-tracks-list')).not.toContainText('Unlisted Song');
-  await expect(page.locator('#editor-tracks-list')).not.toContainText('Snippet');
-
+  const importedTracks = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
+  });
+  expect(importedTracks).toEqual(['Confirmed Song']);
   expect(pageErrors).toEqual([]);
 });
