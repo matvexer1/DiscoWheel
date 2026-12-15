@@ -230,7 +230,7 @@ async function geniusSearch(request) {
     const perPage = Number(target.searchParams.get("per_page") || 50);
     const page = Number(target.searchParams.get("page") || 1);
     if (sort !== "popularity" || !Number.isInteger(perPage) || perPage < 1 || perPage > 50 ||
-        !Number.isInteger(page) || page < 1 || page > 3) {
+        !Number.isInteger(page) || page < 1 || page > 20) {
       return json({ error: "Invalid artist songs pagination." }, 400);
     }
     target.search = new URLSearchParams({ sort, per_page: String(perPage), page: String(page) }).toString();
