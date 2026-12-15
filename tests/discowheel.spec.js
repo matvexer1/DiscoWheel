@@ -262,12 +262,18 @@ test('artist catalog verification uses Apple ID lookup and accepts credited coll
   await page.route('https://itunes.apple.com/lookup?**', route => {
     const requestUrl = new URL(route.request().url());
     const callback = requestUrl.searchParams.get('callback');
-    const results = [
-      { wrapperType: 'artist', artistId: 54321, artistName: 'DiscoWheel Test Artist' },
-      { wrapperType: 'track', kind: 'song', trackName: 'First Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 184000 },
-      { wrapperType: 'track', kind: 'song', trackName: 'Second Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 201000 },
-      { wrapperType: 'track', kind: 'song', trackName: 'Collaboration Song', artistName: 'DiscoWheel Test Artist, Guest Artist', trackTimeMillis: 192000 }
-    ];
+    const isAlbumLookup = requestUrl.searchParams.get('entity') === 'album';
+    const results = isAlbumLookup
+      ? [
+          { wrapperType: 'artist', artistId: 54321, artistName: 'DiscoWheel Test Artist' },
+          { wrapperType: 'collection', collectionId: 111, collectionName: 'Test Album', artistName: 'DiscoWheel Test Artist', trackCount: 3 }
+        ]
+      : [
+          { wrapperType: 'collection', collectionId: 111, collectionName: 'Test Album', artistName: 'DiscoWheel Test Artist' },
+          { wrapperType: 'track', kind: 'song', trackId: 1, trackName: 'First Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 184000 },
+          { wrapperType: 'track', kind: 'song', trackId: 2, trackName: 'Second Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 201000 },
+          { wrapperType: 'track', kind: 'song', trackId: 3, trackName: 'Collaboration Song', artistName: 'DiscoWheel Test Artist, Guest Artist', trackTimeMillis: 192000 }
+        ];
     return route.fulfill({
       status: 200,
       contentType: 'application/javascript',
