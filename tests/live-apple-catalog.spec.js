@@ -91,7 +91,7 @@ test('LIVE: import mzlff release catalogue directly from Apple Music', async ({ 
 });
 
 
-test('LIVE: import mzlff through the actual artist search and result button', async ({ page }, testInfo) => {
+test('LIVE: import mzlff through the Genius artist result and result button', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'Desktop Chrome', 'Run the live UI catalog check once per workflow.');
   test.setTimeout(120_000);
 
@@ -114,12 +114,42 @@ test('LIVE: import mzlff through the actual artist search and result button', as
   await page.goto('/');
   await expect(page.locator('#slots-slider')).toBeVisible();
 
-  // Force the supported Apple fallback for search; catalog requests remain live.
-  await page.route('**/api/genius/search?*', route => route.fulfill({
-    status: 502,
-    contentType: 'application/json',
-    body: JSON.stringify({ error: 'Genius upstream unavailable in UI integration test' })
-  }));
+  // Simulate the same Genius artist result visible to the user. Apple calls
+  // below are real; the Genius songs endpoint intentionally has only three
+  // records so the test catches the old "three tracks become a discography" bug.
+  await page.route('**/api/genius/search?*', route => {
+    const url = new URL(route.request().url());
+    const requestPath = url.searchParams.get('path') || '';
+    if (requestPath.startsWith('/search/artist')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [{ hits: [{ result: {
+          id: 1437812470, name: 'mzlff', image_url: '', is_verified: true
+        } }]}] } })
+      });
+    }
+    if (requestPath.startsWith('/search/multi')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+    }
+    if (requestPath.startsWith('/artists/1437812470/songs')) {
+      const songs = ['Only Genius Entry One', 'Only Genius Entry Two', 'Only Genius Entry Three'].map((title, index) => ({
+        id: index + 1, title, title_with_featured: title,
+        primary_artist: { id: 1437812470, name: 'mzlff' },
+        artist_names: 'mzlff', url: 'https://genius.com/test-' + (index + 1) + '-lyrics'
+      }));
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { songs } })
+      });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ response: { sections: [] } })
+    });
+  });
   await page.unroute('https://itunes.apple.com/search?**');
 
   await page.locator('#tab-artist').click();
@@ -128,10 +158,10 @@ test('LIVE: import mzlff through the actual artist search and result button', as
   await expect(page.locator('#search-results-list')).toContainText('mzlff', { timeout: 30000 });
   await page.locator('.add-search-item-btn').first().click();
 
-  const count = await page.waitForFunction(() => {
+  await page.waitForFunction(() => {
     const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
     const block = (state.blocks || []).find(item => item.type === 'artist' && /mzlff/i.test(item.name || ''));
-    return block && block.tracks && block.tracks.length > 8 ? block.tracks.length : false;
+    return block && block.tracks && block.tracks.length > 8;
   }, null, { timeout: 90000 });
 
   const result = await page.evaluate(() => {
@@ -147,7 +177,7 @@ test('LIVE: import mzlff through the actual artist search and result button', as
     };
   });
 
-  console.log('LIVE_MZLFF_UI_IMPORT_RESULT=' + JSON.stringify(result));
+  console.log('LIVE_MZLFF_GENUINE_UI_IMPORT_RESULT=' + JSON.stringify(result));
   expect(result.importedCount, JSON.stringify(result)).toBeGreaterThan(8);
   expect(result.releaseCount, JSON.stringify(result)).toBeGreaterThan(1);
   expect(result.errorVisible, JSON.stringify(result)).toBe(false);
