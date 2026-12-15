@@ -116,12 +116,16 @@ jobs:
           }
           console.log(`OK: Spotify status endpoint responds (credentials configured: ${status.available}).`);
 
-          const appleResponse = await get("/api/itunes/search?q=Daft%20Punk&country=US&attribute=artistTerm");
-          const apple = await appleResponse.json();
-          if (!Array.isArray(apple.results)) {
-            throw new Error("Apple catalog endpoint returned an unexpected response.");
+          const appleUrl = new URL("/api/itunes/search?q=Daft%20Punk&country=US&attribute=artistTerm", base);
+          const appleResponse = await fetch(appleUrl, { signal: AbortSignal.timeout(20000) });
+          const apple = await appleResponse.json().catch(() => ({}));
+          if (appleResponse.ok && Array.isArray(apple.results)) {
+            console.log(`OK: Apple catalog endpoint responds (${apple.results.length} results).`);
+          } else if (appleResponse.status >= 500 && /Apple catalog returned HTTP (429|5\d\d)/.test(apple.error || "")) {
+            console.warn(`WARNING: Apple catalog is rate-limiting or temporarily unavailable: ${apple.error}. The Worker route itself responded correctly.`);
+          } else {
+            throw new Error(`Apple catalog endpoint returned an unexpected response (HTTP ${appleResponse.status}): ${JSON.stringify(apple).slice(0, 300)}`);
           }
-          console.log(`OK: Apple catalog endpoint responds (${apple.results.length} results).`);
 
           const geniusPath = encodeURIComponent("search/multi?q=Daft%20Punk");
           const geniusUrl = new URL(`/api/genius/search?path=${geniusPath}`, base);
@@ -131,7 +135,8 @@ jobs:
             if (!genius.response) throw new Error("Genius returned an unexpected successful response.");
             console.log("OK: Genius search endpoint and upstream respond.");
           } else if (geniusResponse.status >= 500) {
-            console.warn(`WARNING: Genius upstream currently responds with HTTP ${geniusResponse.status}; site deployment itself is healthy.`);
+            const details = (await geniusResponse.text()).slice(0, 300);
+            console.warn(`WARNING: Genius upstream currently responds with HTTP ${geniusResponse.status}: ${details}`);
           } else {
             const body = (await geniusResponse.text()).slice(0, 300);
             throw new Error(`Genius route returned HTTP ${geniusResponse.status}: ${body}`);
