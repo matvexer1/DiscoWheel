@@ -396,6 +396,7 @@
   <audio id="winner-audio" preload="none" crossorigin="anonymous"></audio>
   <audio id="duel-audio-a" preload="none" crossorigin="anonymous"></audio>
   <audio id="duel-audio-b" preload="none" crossorigin="anonymous"></audio>
+  <audio id="editor-preview-audio" preload="none" crossorigin="anonymous"></audio>
 
   <!-- Уведомление-тост -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300 bg-[#1e2430] border border-[#343f54] text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium max-w-[92vw]">
@@ -1524,6 +1525,19 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     const winnerAudio = document.getElementById('winner-audio');
     const duelAudioA = document.getElementById('duel-audio-a');
     const duelAudioB = document.getElementById('duel-audio-b');
+    const editorPreviewAudio = document.getElementById('editor-preview-audio');
+    let editorPreviewTrackUid = null;
+    let editorPreviewLoadingTrackUid = null;
+    let editorPreviewRequestId = 0;
+
+    editorPreviewAudio.addEventListener('timeupdate', () => {
+      if (editorPreviewTrackUid && editorPreviewAudio.currentTime >= 30) {
+        editorPreviewAudio.pause();
+        editorPreviewAudio.currentTime = 0;
+        refreshEditorPreviewUi();
+      }
+    });
+    editorPreviewAudio.addEventListener('ended', () => refreshEditorPreviewUi());
 
     // =========================================================================
     // 2. УТИЛИТЫ И ТРАНСЛИТЕРАЦИЯ
@@ -1928,6 +1942,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
               ...block,
               tracks: Array.isArray(block.tracks) ? block.tracks.map((track) => ({
                 ...track,
+                previewUrl: track.previewVerified === true && isSafeApplePreviewUrl(track.previewUrl) ? track.previewUrl : '',
+                previewVerified: track.previewVerified === true && isSafeApplePreviewUrl(track.previewUrl),
+                previewChecked: track.previewChecked === true,
                 enabled: typeof track.enabled === 'boolean' ? track.enabled : true,
                 excluded: track.excluded === true,
               })) : [],
@@ -1988,7 +2005,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             isFeat: track.isFeat === true,
             coverUrl: safeUrl(track.coverUrl),
             geniusUrl: safeUrl(track.geniusUrl),
-            previewUrl: safeUrl(track.previewUrl),
+            previewUrl: '',
+            previewVerified: false,
+            previewChecked: false,
             enabled: track.enabled !== false,
             excluded: track.excluded === true,
           };
@@ -2844,8 +2863,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         return { found: false, reason: 'suspicious-title' };
       }
 
-      const appleFound = appleData.results.some(item => isCatalogCandidateMatch(track, item, 'apple'));
-      if (appleFound) return { found: true, source: 'Apple Music/iTunes' };
+      const appleMatch = appleData.results.find(item => isCatalogCandidateMatch(track, item, 'apple'));
+      if (appleMatch) return { found: true, source: 'Apple Music/iTunes', candidate: appleMatch };
 
       let spotifyError = null;
       if (spotifyServiceAvailable) {
@@ -2898,6 +2917,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
         const result = await verifyTrackAgainstCatalogs(track, appleData);
         if (result.found) {
+          if (result.source === 'Apple Music/iTunes' && isSafeApplePreviewUrl(result.candidate?.previewUrl)) {
+            track.previewUrl = result.candidate.previewUrl;
+            track.previewVerified = true;
+            track.previewChecked = true;
+          }
           kept.push(track);
           if (result.source === 'Spotify') spotifyConfirmed++;
           else if (result.source === 'TIDAL') tidalConfirmed++;
@@ -3457,7 +3481,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             isFeat,
             coverUrl: candidate.artworkUrl100 || candidate.artworkUrl60 || '',
             geniusUrl: '',
-            previewUrl: '',
+            previewUrl: isSafeApplePreviewUrl(candidate.previewUrl) ? candidate.previewUrl : '',
+            previewVerified: isSafeApplePreviewUrl(candidate.previewUrl),
+            previewChecked: isSafeApplePreviewUrl(candidate.previewUrl),
             enabled: true,
             excluded: false,
           });
@@ -3639,7 +3665,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           isFeat: Boolean(trackData.isFeat),
           coverUrl: trackData.coverUrl || '',
           geniusUrl: trackData.geniusUrl || '',
-          previewUrl: trackData.previewUrl || '',
+          previewUrl: trackData.previewVerified === true && isSafeApplePreviewUrl(trackData.previewUrl) ? trackData.previewUrl : '',
+          previewVerified: trackData.previewVerified === true && isSafeApplePreviewUrl(trackData.previewUrl),
+          previewChecked: trackData.previewChecked === true,
           enabled: true,
           excluded: false,
         });
@@ -4644,6 +4672,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
       stopPreviewVisualizer();
       clearQuizTimer();
+      stopEditorTrackPreview();
     }
 
     function getYouTubeSearchUrl(track) {
@@ -4653,22 +4682,55 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
     }
 
-    async function resolvePreviewUrlForTrack(track) {
-      if (track.previewUrl) return track.previewUrl;
+    function isSafeApplePreviewUrl(value) {
       try {
-        const q = `${track.fullArtists || ''} ${track.cleanTitle || track.displayTitle || ''}`.trim();
-        const data = await fetchItunesJson(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=6`);
-        const results = (data.results || []).filter(r => r.previewUrl);
-        if (!results.length) return '';
+        const url = new URL(String(value || ''));
+        const host = url.hostname.toLowerCase();
+        return url.protocol === 'https:' &&
+          (host === 'itunes.apple.com' || host.endsWith('.itunes.apple.com') ||
+           host === 'mzstatic.com' || host.endsWith('.mzstatic.com'));
+      } catch (_) {
+        return false;
+      }
+    }
 
-        const exact = results.find(r => isStrictTitleMatch(r.trackName, track.cleanTitle || track.displayTitle)) || results[0];
-        track.previewUrl = exact.previewUrl;
-        if (!track.coverUrl && exact.artworkUrl100) {
-          track.coverUrl = formatHighResCover(exact.artworkUrl100);
-        }
-        saveAppState();
+    async function resolvePreviewUrlForTrack(track) {
+      if (track.previewVerified === true && isSafeApplePreviewUrl(track.previewUrl)) {
         return track.previewUrl;
-      } catch (e) {
+      }
+
+      // Old versions sometimes cached the first search result even when its
+      // artist did not match. Never reuse that URL.
+      track.previewUrl = '';
+      track.previewVerified = false;
+      if (track.previewChecked === true) return '';
+
+      try {
+        const data = await fetchAppleCatalogResults([track], { kind: 'single' });
+        const exact = (data.results || []).find(candidate =>
+          isCatalogCandidateMatch(track, candidate, 'apple') &&
+          isSafeApplePreviewUrl(candidate.previewUrl)
+        );
+
+        if (exact) {
+          track.previewUrl = exact.previewUrl;
+          track.previewVerified = true;
+          track.previewChecked = true;
+          if (!track.coverUrl && exact.artworkUrl100) {
+            track.coverUrl = formatHighResCover(exact.artworkUrl100);
+          }
+          saveAppState();
+          return track.previewUrl;
+        }
+
+        // A complete Apple response with no exact artist + title match is a
+        // real "no preview" result. Network/incomplete responses remain retryable.
+        if (!data.incomplete) {
+          track.previewChecked = true;
+          saveAppState();
+        }
+        return '';
+      } catch (_) {
         return '';
       }
     }
@@ -5221,6 +5283,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const block = appState.blocks.find(b => b.uid === blockUid);
       if (!block) return;
 
+      stopEditorTrackPreview();
       editorBlockUid = blockUid;
       editorFilterType = 'all';
       editorFilterYear = '';
@@ -5250,6 +5313,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     function closeBlockEditorModal() {
+      stopEditorTrackPreview();
       editorBlockUid = null;
       const modal = document.getElementById('tracklist-editor-modal');
       modal.classList.add('hidden');
@@ -5301,10 +5365,21 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       list.innerHTML = filtered.map((tr) => {
         const checked = tr.enabled && !tr.excluded;
+        const isLoading = editorPreviewLoadingTrackUid === tr.uid;
+        const isPlaying = editorPreviewTrackUid === tr.uid && !editorPreviewAudio.paused;
+        const noExactPreview = tr.previewChecked === true && !(tr.previewVerified === true && isSafeApplePreviewUrl(tr.previewUrl));
+        const previewLabel = isLoading ? '…' : isPlaying ? 'Ⅱ' : noExactPreview ? '—' : '▶';
+        const previewTitle = isLoading
+          ? 'Ищем точное превью в Apple Music…'
+          : noExactPreview
+            ? 'Точное превью Apple Music не найдено'
+            : isPlaying
+              ? 'Пауза'
+              : 'Слушать до 30 секунд';
         return `
-          <label class="flex items-center justify-between gap-2.5 bg-[#0d0f14] border border-[#293142] rounded-xl px-3 py-2 cursor-pointer hover:border-slate-600 transition select-none">
+          <div class="flex items-center justify-between gap-2.5 bg-[#0d0f14] border border-[#293142] rounded-xl px-3 py-2 hover:border-slate-600 transition">
             <div class="flex items-center gap-2.5 min-w-0 flex-1">
-              <input type="checkbox" data-trk-uid="${escapeHtml(tr.uid)}" class="editor-trk-cb rounded accent-[#ffff64]" ${checked ? 'checked' : ''}>
+              <input type="checkbox" data-trk-uid="${escapeHtml(tr.uid)}" class="editor-trk-cb rounded accent-[#ffff64]" aria-label="Добавить ${escapeHtml(tr.displayTitle)} на колесо" ${checked ? 'checked' : ''}>
               <div class="min-w-0 flex-1">
                 <div class="text-xs font-bold ${checked ? 'text-white' : 'text-slate-500 line-through'} truncate">
                   ${escapeHtml(tr.displayTitle)}
@@ -5314,8 +5389,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
                 </div>
               </div>
             </div>
+            <button type="button"
+              data-preview-track-uid="${escapeHtml(tr.uid)}"
+              class="editor-preview-btn shrink-0 w-8 h-8 rounded-lg border border-[#293142] bg-[#1e2430] text-[#d8f56a] text-xs font-black hover:bg-[#d8f56a] hover:text-black transition disabled:opacity-40 disabled:cursor-not-allowed"
+              title="${previewTitle}" aria-label="${previewTitle}"
+              ${isLoading || noExactPreview ? 'disabled' : ''}>${previewLabel}</button>
             ${tr.isFeat ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30 shrink-0">feat</span>` : ''}
-          </label>
+          </div>
         `;
       }).join('');
 
@@ -5331,6 +5411,92 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           renderEditorTracklist();
         });
       });
+
+      list.querySelectorAll('.editor-preview-btn').forEach((btn) => {
+        btn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          toggleEditorTrackPreview(btn.dataset.previewTrackUid);
+        });
+      });
+    }
+
+    function refreshEditorPreviewUi() {
+      if (editorBlockUid) renderEditorTracklist();
+    }
+
+    function stopEditorTrackPreview() {
+      editorPreviewRequestId += 1;
+      editorPreviewLoadingTrackUid = null;
+      editorPreviewTrackUid = null;
+      try {
+        editorPreviewAudio.pause();
+        editorPreviewAudio.currentTime = 0;
+        editorPreviewAudio.removeAttribute('src');
+        editorPreviewAudio.load();
+      } catch (_) {}
+      refreshEditorPreviewUi();
+    }
+
+    async function toggleEditorTrackPreview(trackUid) {
+      const block = appState.blocks.find(item => item.uid === editorBlockUid);
+      const track = block && block.tracks.find(item => item.uid === trackUid);
+      if (!track) return;
+
+      if (editorPreviewLoadingTrackUid === trackUid) {
+        stopEditorTrackPreview();
+        return;
+      }
+
+      if (editorPreviewTrackUid === trackUid && editorPreviewAudio.hasAttribute('src')) {
+        if (!editorPreviewAudio.paused) {
+          editorPreviewAudio.pause();
+        } else {
+          try {
+            if (editorPreviewAudio.currentTime >= 30) editorPreviewAudio.currentTime = 0;
+            await editorPreviewAudio.play();
+          } catch (_) {
+            showToast('Не удалось запустить аудиопревью.', true);
+          }
+        }
+        refreshEditorPreviewUi();
+        return;
+      }
+
+      const requestId = ++editorPreviewRequestId;
+      try {
+        editorPreviewAudio.pause();
+        editorPreviewAudio.currentTime = 0;
+        editorPreviewAudio.removeAttribute('src');
+        editorPreviewAudio.load();
+      } catch (_) {}
+      editorPreviewTrackUid = trackUid;
+      editorPreviewLoadingTrackUid = trackUid;
+      refreshEditorPreviewUi();
+
+      const url = await resolvePreviewUrlForTrack(track);
+      if (requestId !== editorPreviewRequestId) return;
+
+      editorPreviewLoadingTrackUid = null;
+      if (!url || !isSafeApplePreviewUrl(url)) {
+        editorPreviewTrackUid = null;
+        refreshEditorPreviewUi();
+        if (track.previewChecked) {
+          showToast('Точное превью для этого трека в Apple Music не найдено.', true);
+        } else {
+          showToast('Apple Music временно не ответил. Нажмите ▶, чтобы повторить поиск.', true);
+        }
+        return;
+      }
+
+      editorPreviewAudio.src = url;
+      editorPreviewAudio.currentTime = 0;
+      try {
+        await editorPreviewAudio.play();
+      } catch (_) {
+        showToast('Превью найдено, но браузер не смог его воспроизвести.', true);
+      }
+      refreshEditorPreviewUi();
     }
 
     // =========================================================================
