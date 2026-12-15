@@ -2105,6 +2105,45 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       return [primary];
     }
 
+    function requestAppleCatalogJsonp(url, timeoutMs = 15000) {
+      return new Promise((resolve, reject) => {
+        const callbackName = '__discowheelApple_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+        const script = document.createElement('script');
+        let settled = false;
+        let timer = null;
+
+        const finish = (error, data) => {
+          if (settled) return;
+          settled = true;
+          if (timer) clearTimeout(timer);
+          try { delete window[callbackName]; } catch (_) { window[callbackName] = undefined; }
+          script.onerror = null;
+          script.remove();
+          if (error) reject(error);
+          else resolve(data);
+        };
+
+        window[callbackName] = (data) => {
+          if (!data || !Array.isArray(data.results)) {
+            finish(new Error('Apple Music/iTunes вернул некорректный ответ.'));
+            return;
+          }
+          finish(null, data);
+        };
+
+        script.async = true;
+        script.onerror = () => finish(new Error('Apple Music/iTunes не ответил. Возможно, превышен лимит запросов.'));
+        timer = setTimeout(() => {
+          finish(new Error('Apple Music/iTunes не ответил вовремя. Возможно, превышен лимит запросов.'));
+        }, timeoutMs);
+
+        const requestUrl = new URL(url.toString());
+        requestUrl.searchParams.set('callback', callbackName);
+        script.src = requestUrl.toString();
+        document.head.appendChild(script);
+      });
+    }
+
     async function fetchAppleCatalogResults(tracks, searchContext = {}) {
       const kind = searchContext.kind || 'single';
       const firstTrack = tracks[0] || {};
@@ -2129,11 +2168,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           url.searchParams.set('q', query);
           url.searchParams.set('country', country);
           if (attribute) url.searchParams.set('attribute', attribute);
-          const response = await fetch(url.toString(), { cache: 'no-store' });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || !Array.isArray(data.results)) {
-            throw new Error(data.error || ('Apple Music/iTunes HTTP ' + response.status));
-          }
+          // Apple documents JSONP for cross-site browser searches. Calling it
+          // from each visitor avoids routing every user's traffic through the
+          // same Worker IP, which was triggering shared HTTP 429 responses.
+          const data = await requestAppleCatalogJsonp(url);
           successfulStores++;
           allResults.push(...data.results);
         } catch (error) {
