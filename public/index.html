@@ -2095,14 +2095,49 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     function getAppleStorefronts() {
-      const locale = String(navigator.language || '').toUpperCase();
-      const match = locale.match(/-([A-Z]{2})$/);
-      const region = match && match[1] ? match[1] : 'US';
       const supported = new Set(['US', 'GB', 'EE', 'PL', 'DE', 'FR', 'CA', 'AU', 'JP', 'NL', 'SE', 'FI', 'NO', 'DK', 'ES', 'IT', 'IE', 'AT', 'CH', 'CZ', 'LT', 'LV']);
-      const primary = supported.has(region) ? region : 'US';
-      // One storefront per import. A second fallback storefront doubles traffic
-      // and can push the public Search API over its approximate 20-calls/min limit.
-      return [primary];
+      const languageTags = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || ''];
+
+      for (const tag of languageTags) {
+        const match = String(tag).toUpperCase().match(/-([A-Z]{2})(?:-|$)/);
+        if (match && supported.has(match[1])) return [match[1]];
+      }
+
+      // A Russian UI language does not tell us which Apple storefront the
+      // device uses. Use the device time zone as a regional hint before US.
+      const timeZoneCountries = {
+        'Europe/Berlin': 'DE',
+        'Europe/Warsaw': 'PL',
+        'Europe/Tallinn': 'EE',
+        'Europe/Riga': 'LV',
+        'Europe/Vilnius': 'LT',
+        'Europe/Helsinki': 'FI',
+        'Europe/Paris': 'FR',
+        'Europe/London': 'GB',
+        'Europe/Amsterdam': 'NL',
+        'Europe/Stockholm': 'SE',
+        'Europe/Oslo': 'NO',
+        'Europe/Copenhagen': 'DK',
+        'Europe/Madrid': 'ES',
+        'Europe/Rome': 'IT',
+        'Europe/Dublin': 'IE',
+        'Europe/Vienna': 'AT',
+        'Europe/Zurich': 'CH',
+        'Europe/Prague': 'CZ',
+        'America/Toronto': 'CA',
+        'Australia/Sydney': 'AU',
+        'Asia/Tokyo': 'JP'
+      };
+
+      try {
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const timeZoneCountry = timeZoneCountries[timeZone];
+        if (timeZoneCountry && supported.has(timeZoneCountry)) return [timeZoneCountry];
+      } catch (_) {}
+
+      return ['US'];
     }
 
     const appleBrowserSearchCache = new Map();
@@ -2178,8 +2213,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       );
       if (!artist) return null;
 
-      // Artist -> albums -> album tracks. Looking up an artist with entity=song
-      // returns only a small artist-level song set, not the full discography.
+      // First list the artist's releases (albums and singles). An artist-level
+      // song lookup is relevance-limited and can omit tracks from older releases.
       const albumsUrl = new URL('https://itunes.apple.com/lookup');
       albumsUrl.searchParams.set('id', String(artist.artistId));
       albumsUrl.searchParams.set('country', country);
@@ -2188,43 +2223,63 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       const albumsData = await requestAppleCatalogJsonp(albumsUrl);
       if (!Array.isArray(albumsData.results)) {
-        throw new Error('Apple Music/iTunes не вернул список альбомов артиста.');
+        throw new Error('Apple Music/iTunes не вернул список релизов артиста.');
+      }
+
+      const reportedAlbumCount = Number(albumsData.resultCount);
+      if (Number.isFinite(reportedAlbumCount) && reportedAlbumCount > albumsData.results.length) {
+        throw new Error('Apple Music/iTunes вернул неполный список релизов (более 200). Импорт остановлен, чтобы не потерять песни.');
       }
 
       const collectionIds = [...new Set(albumsData.results
-        .filter(item => item && item.wrapperType === 'collection' && item.collectionId)
+        .filter(item => item && item.collectionId && (item.wrapperType === 'collection' || item.kind === 'album'))
         .map(item => String(item.collectionId)))];
-      if (!collectionIds.length) return [];
 
+      if (!collectionIds.length) {
+        throw new Error('В Apple Music/iTunes не найдены альбомы или синглы этого артиста.');
+      }
+
+      // Multiple collection IDs can be looked up together. Small batches stay
+      // below Apple's 200-result response limit for normal album tracklists.
+      const batchSize = 8;
       const allTracks = [];
-      const batchSize = 5;
-      for (let i = 0; i < collectionIds.length; i += batchSize) {
-        const batch = collectionIds.slice(i, i + batchSize);
+
+      const lookupCollectionBatch = async (ids) => {
         const tracksUrl = new URL('https://itunes.apple.com/lookup');
-        tracksUrl.searchParams.set('id', batch.join(','));
+        tracksUrl.searchParams.set('id', ids.join(','));
         tracksUrl.searchParams.set('country', country);
         tracksUrl.searchParams.set('entity', 'song');
         tracksUrl.searchParams.set('limit', '200');
 
         const tracksData = await requestAppleCatalogJsonp(tracksUrl);
         if (!Array.isArray(tracksData.results)) {
-          throw new Error('Apple Music/iTunes не вернул песни одного из релизов артиста.');
+          throw new Error('Apple Music/iTunes не вернул песни релизов артиста.');
         }
-        allTracks.push(...tracksData.results.filter(item =>
+
+        const reportedTrackCount = Number(tracksData.resultCount);
+        if (Number.isFinite(reportedTrackCount) && reportedTrackCount >= 200 && ids.length > 1) {
+          const midpoint = Math.ceil(ids.length / 2);
+          const left = await lookupCollectionBatch(ids.slice(0, midpoint));
+          const right = await lookupCollectionBatch(ids.slice(midpoint));
+          return left.concat(right);
+        }
+
+        if (Number.isFinite(reportedTrackCount) && reportedTrackCount >= 200 && ids.length === 1) {
+          throw new Error('Один из релизов превысил лимит ответа Apple Music/iTunes. Импорт остановлен, чтобы не потерять часть треков.');
+        }
+
+        return tracksData.results.filter(item =>
           item && item.trackName && item.artistName &&
           (item.wrapperType === 'track' || item.kind === 'song')
-        ));
+        );
+      };
+
+      for (let offset = 0; offset < collectionIds.length; offset += batchSize) {
+        const batchTracks = await lookupCollectionBatch(collectionIds.slice(offset, offset + batchSize));
+        allTracks.push(...batchTracks);
       }
 
-      // Remove duplicate track IDs while preserving the original catalog order.
-      const seenTrackIds = new Set();
-      return allTracks.filter(item => {
-        const id = item.trackId ? String(item.trackId) : '';
-        if (!id) return true;
-        if (seenTrackIds.has(id)) return false;
-        seenTrackIds.add(id);
-        return true;
-      });
+      return allTracks;
     }
 
     async function fetchAppleCatalogResults(tracks, searchContext = {}) {
@@ -2713,24 +2768,34 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
     }
 
+    async function fetchAllGeniusArtistSongs(artistId) {
+      const pageSize = 50;
+      const maxPages = 20;
+      const allSongs = [];
+
+      for (let page = 1; page <= maxPages; page++) {
+        const data = await fetchGeniusJson(`/artists/${artistId}/songs?sort=popularity&per_page=${pageSize}&page=${page}`);
+        const pageSongs = data && data.response && data.response.songs;
+        if (!Array.isArray(pageSongs)) {
+          throw new Error(`Genius вернул некорректный список песен на странице ${page}.`);
+        }
+
+        allSongs.push(...pageSongs);
+        if (pageSongs.length < pageSize) return allSongs;
+
+        showStatusBar(`Загружаем дискографию с Genius: страница ${page + 1}...`, Math.min(25 + page * 2, 65), true);
+      }
+
+      throw new Error(`Genius вернул не менее ${pageSize * maxPages} записей. Импорт остановлен, чтобы не создавать неполную дискографию.`);
+    }
+
     async function addArtistDiscographyById(artistId, artistName, includeFeats = true, customWeight = 1, customColor = null) {
       stopEarlyRequested = false;
       showStatusBar(`Загружаем треки с Genius: ${artistName}...`, 25, true);
 
       try {
-        const [p1, p2, p3] = await Promise.all([
-          fetchGeniusJson(`/artists/${artistId}/songs?sort=popularity&per_page=50&page=1`),
-          fetchGeniusJson(`/artists/${artistId}/songs?sort=popularity&per_page=50&page=2`).catch(() => ({ response: { songs: [] } })),
-          fetchGeniusJson(`/artists/${artistId}/songs?sort=popularity&per_page=50&page=3`).catch(() => ({ response: { songs: [] } })),
-        ]);
-
+        const rawSongs = await fetchAllGeniusArtistSongs(artistId);
         showStatusBar(`Обрабатываем дискографию ${artistName}...`, 75, false);
-
-        const rawSongs = [
-          ...(p1.response?.songs || []),
-          ...(p2.response?.songs || []),
-          ...(p3.response?.songs || []),
-        ];
 
         const seenKeys = new Set();
         const tracks = [];
@@ -2807,7 +2872,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
         saveAppState();
         refreshAllUI();
-        showToast(`🎤 Добавлено с Genius: ${artistName} (${tracks.length} треков)`);
+        showToast(`🎤 Добавлено с Genius: ${artistName} (${tracks.length} подтверждено из ${seenKeys.size} записей)`);
       } catch (err) {
         showErrorBanner(`Не удалось загрузить дискографию ${artistName} с Genius: ${String(err?.message || 'ошибка сети').slice(0, 220)}`, () => addArtistDiscographyById(artistId, artistName, includeFeats));
       }
