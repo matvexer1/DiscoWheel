@@ -2105,7 +2105,14 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       return [primary];
     }
 
+    const appleBrowserSearchCache = new Map();
+
     function requestAppleCatalogJsonp(url, timeoutMs = 15000) {
+      const cacheKey = url.toString();
+      const cached = appleBrowserSearchCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.data);
+      if (cached) appleBrowserSearchCache.delete(cacheKey);
+
       return new Promise((resolve, reject) => {
         const callbackName = '__discowheelApple_' + Date.now() + '_' + Math.random().toString(36).slice(2);
         const script = document.createElement('script');
@@ -2127,6 +2134,14 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           if (!data || !Array.isArray(data.results)) {
             finish(new Error('Apple Music/iTunes вернул некорректный ответ.'));
             return;
+          }
+          appleBrowserSearchCache.set(cacheKey, {
+            data,
+            expiresAt: Date.now() + 10 * 60 * 1000
+          });
+          if (appleBrowserSearchCache.size > 100) {
+            const oldestKey = appleBrowserSearchCache.keys().next().value;
+            if (oldestKey) appleBrowserSearchCache.delete(oldestKey);
           }
           finish(null, data);
         };
