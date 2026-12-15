@@ -582,9 +582,11 @@ test('artist import aborts instead of silently omitting failed Genius pages', as
   await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
   await page.locator('.add-search-item-btn').first().click();
 
-  await expect.poll(async () => page.evaluate(() => {
+  await expect(page.locator('#error-banner')).toBeVisible({ timeout: 10000 });
+  const importedBlockCount = await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
     return (state.blocks || []).length;
-  }), { timeout: 5000 }).toBe(0);
+  });
+  expect(importedBlockCount).toBe(0);
   expect(pageErrors).toEqual([]);
 });
