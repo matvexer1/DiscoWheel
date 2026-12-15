@@ -1428,6 +1428,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     let quizTimerInterval = null;
     let quizTimeRemaining = 0;
     let duelPair = { a: null, b: null };
+    let duelModalReturnScrollY = 0;
     let previewRequestId = 0;
     let lastTickSliceIdx = -1;
 
@@ -3971,6 +3972,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     // 10. ДУЭЛИ 1 НА 1 (ТУРНИРНЫЙ РЕЖИМ)
     // =========================================================================
     function openDuelModal(trackA, trackB) {
+      duelModalReturnScrollY = window.scrollY || window.pageYOffset || 0;
       stopAllModalAudios();
       setAlbumAtmosphere(trackA.coverUrl || trackB.coverUrl || '');
       duelPair = { a: trackA, b: trackB };
@@ -4015,6 +4017,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const modal = document.getElementById('duel-modal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+      // On mobile, closing a fixed modal can leave the document at a shifted scroll offset.
+      // Restore the position from which the duel was opened so the wheel remains reachable.
+      requestAnimationFrame(() => window.scrollTo({ top: duelModalReturnScrollY, left: 0, behavior: 'instant' }));
     }
 
     async function toggleDuelPreview(side) {
