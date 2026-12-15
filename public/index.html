@@ -981,7 +981,7 @@
           </div>
           <label class="inline-flex items-start gap-2 text-[11px] text-slate-400">
             <input id="spotify-filter-enabled" type="checkbox" class="mt-0.5 rounded accent-[#1db954]" checked>
-            <span>Удалять неподтверждённые треки (Spotify или Apple Music/iTunes); сниппеты и демо исключать</span>
+            <span>Удалять неподтверждённые треки (Apple Music/iTunes, Spotify и TIDAL); сниппеты и демо исключать</span>
           </label>
         </div>
 
@@ -2019,9 +2019,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     // =========================================================================
-    // MUSIC CATALOG VERIFICATION: Spotify + Apple/iTunes
+    // MUSIC CATALOG VERIFICATION: Apple/iTunes + Spotify + TIDAL
     // =========================================================================
     let spotifyServiceAvailable = false;
+    let tidalServiceAvailable = false;
     let spotifyServiceInitialized = false;
 
     function catalogStatus(message, isError = false) {
@@ -2032,21 +2033,19 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     async function initSpotifyService() {
-      try {
-        const response = await fetch('/api/spotify/status', { cache: 'no-store' });
-        const data = await response.json();
-        spotifyServiceAvailable = response.ok && data.available === true;
-        if (spotifyServiceAvailable) {
-          catalogStatus('✓ Проверка через Apple Music/iTunes и Spotify доступна.');
-        } else {
-          catalogStatus('Apple Music/iTunes готовы к проверке. Spotify не настроен — импорт всё равно будет проверяться через Apple.');
-        }
-      } catch (_) {
-        spotifyServiceAvailable = false;
-        catalogStatus('Apple Music/iTunes готовы к проверке. Spotify сейчас недоступен.', true);
-      } finally {
-        spotifyServiceInitialized = true;
-      }
+      const [spotifyResult, tidalResult] = await Promise.allSettled([
+        fetch('/api/spotify/status', { cache: 'no-store' }).then(response => response.ok ? response.json() : Promise.reject(new Error('Spotify status unavailable'))),
+        fetch('/api/tidal/status', { cache: 'no-store' }).then(response => response.ok ? response.json() : Promise.reject(new Error('TIDAL status unavailable')))
+      ]);
+
+      spotifyServiceAvailable = spotifyResult.status === 'fulfilled' && spotifyResult.value.available === true;
+      tidalServiceAvailable = tidalResult.status === 'fulfilled' && tidalResult.value.available === true;
+
+      const activeCatalogs = ['Apple Music/iTunes'];
+      if (spotifyServiceAvailable) activeCatalogs.push('Spotify');
+      if (tidalServiceAvailable) activeCatalogs.push('TIDAL');
+      catalogStatus('✓ Доступные каталоги для проверки: ' + activeCatalogs.join(', ') + '.');
+      spotifyServiceInitialized = true;
     }
 
     function normalizeCatalogText(value) {
@@ -2087,6 +2086,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       const candidateTitle = provider === 'apple' ? candidate.trackName : candidate.name;
       if (hasSuspiciousReleaseLabel(candidateTitle)) return false;
+      if (provider === 'tidal' && candidate.accessType && String(candidate.accessType).toUpperCase() !== 'PUBLIC') return false;
 
       const durationMs = Number(provider === 'apple' ? candidate.trackTimeMillis : candidate.duration_ms);
       // Short catalogue entries are treated as snippets for this import-cleaning use case.
@@ -2139,13 +2139,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         }
       }
 
-      if (!successfulStores) {
-        throw new Error('Apple Music/iTunes недоступен: ' + errors.join('; '));
-      }
       return {
         results: allResults,
-        incomplete: errors.length > 0,
-        error: errors.join('; ')
+        incomplete: successfulStores === 0 || errors.length > 0,
+        error: errors.join('; ') || (successfulStores === 0 ? 'Apple Music/iTunes недоступен.' : '')
       };
     }
 
@@ -2174,6 +2171,24 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       return matches.some(item => isCatalogCandidateMatch(track, item, 'spotify'));
     }
 
+    async function tidalFindTrack(track) {
+      const title = track.cleanTitle || track.displayTitle || '';
+      const artist = getPrimaryArtistForCatalog(track);
+      if (!title || !artist) return false;
+
+      const query = (title + ' ' + artist).trim().slice(0, 256);
+      const url = new URL('/api/tidal/search', location.origin);
+      url.searchParams.set('q', query);
+      url.searchParams.set('country', getAppleStorefronts()[0] || 'US');
+
+      const response = await fetch(url.toString(), { cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(data.tracks)) {
+        throw new Error('TIDAL API: HTTP ' + response.status + (data.error ? ' — ' + data.error : ''));
+      }
+      return data.tracks.some(item => isCatalogCandidateMatch(track, item, 'tidal'));
+    }
+
     async function verifyTrackAgainstCatalogs(track, appleData) {
       if (hasSuspiciousReleaseLabel(track.displayTitle) || hasSuspiciousReleaseLabel(track.cleanTitle)) {
         return { found: false, reason: 'suspicious-title' };
@@ -2191,11 +2206,21 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         }
       }
 
-      if (appleData.incomplete) {
-        throw new Error('Проверка Apple Music/iTunes неполная (' + appleData.error + '); ' + (spotifyError ? spotifyError.message : 'нет подтверждения Spotify') + '.');
+      let tidalError = null;
+      if (tidalServiceAvailable) {
+        try {
+          if (await tidalFindTrack(track)) return { found: true, source: 'TIDAL' };
+        } catch (error) {
+          tidalError = error;
+        }
       }
-      if (spotifyError) {
-        throw new Error('Apple Music/iTunes не подтвердил трек, а Spotify недоступен: ' + spotifyError.message);
+
+      const incompleteReasons = [];
+      if (appleData.incomplete) incompleteReasons.push('Apple Music/iTunes: ' + appleData.error);
+      if (spotifyError) incompleteReasons.push(spotifyError.message);
+      if (tidalError) incompleteReasons.push(tidalError.message);
+      if (incompleteReasons.length) {
+        throw new Error('Проверка каталогов не завершилась полностью: ' + incompleteReasons.join('; ') + '. Импорт будет отменён, чтобы не добавлять неподтверждённые треки.');
       }
 
       return { found: false, reason: 'not-found' };
@@ -2213,6 +2238,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       let removed = 0;
       let appleConfirmed = 0;
       let spotifyConfirmed = 0;
+      let tidalConfirmed = 0;
 
       for (let i = 0; i < tracks.length; i++) {
         const track = tracks[i];
@@ -2224,6 +2250,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         if (result.found) {
           kept.push(track);
           if (result.source === 'Spotify') spotifyConfirmed++;
+          else if (result.source === 'TIDAL') tidalConfirmed++;
           else appleConfirmed++;
         } else {
           removed++;
@@ -2235,7 +2262,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       }
 
       showToast('Проверка каталогов: подтверждено ' + kept.length + ', удалено ' + removed + ' неподтверждённых.');
-      catalogStatus('Проверка завершена: Apple Music/iTunes — ' + appleConfirmed + ', Spotify — ' + spotifyConfirmed + '.');
+      catalogStatus('Проверка завершена: Apple Music/iTunes — ' + appleConfirmed + ', Spotify — ' + spotifyConfirmed + ', TIDAL — ' + tidalConfirmed + '.');
       return kept;
     }
 
@@ -2722,7 +2749,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           const verified = await filterTracksByCatalogs([trackData], 'треков', { kind: 'single' });
           hideStatusBar();
           if (!verified.length) {
-            showToast('Трек не подтверждён в Spotify или Apple Music/iTunes — удалён из импорта.', true);
+            showToast('Трек не подтверждён в Apple Music/iTunes, Spotify или TIDAL — удалён из импорта.', true);
             return;
           }
         } catch (error) {
