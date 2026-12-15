@@ -32,6 +32,9 @@ async function preparePage(page) {
   page.on('pageerror', error => pageErrors.push(error.message));
 
   await page.goto('/');
+  // Tailwind CDN is blocked for deterministic tests; restore its essential visibility utility.
+  await page.addStyleTag({ content: '.hidden { display: none !important; }' });
+
   await expect(page.locator('#slots-slider')).toBeVisible();
   await expect(page.locator('#search-btn')).toBeEnabled();
 
@@ -109,7 +112,8 @@ test('duel preview, close and winner buttons work', async ({ page }) => {
   await expect(page.locator('#duel-modal')).toBeVisible({ timeout: 7_000 });
 
   await page.locator('#duel-play-a').click();
-  await expect(page.locator('#duel-play-label-a')).toContainText('Нет превью');
+  await expect(page.locator('#duel-play-label-a')).not.toContainText('Загрузка');
+  await expect(page.locator('#duel-youtube-a')).toBeVisible();
 
   await page.locator('#close-duel-modal').click();
   await expect(page.locator('#duel-modal')).toBeHidden();
