@@ -2067,6 +2067,21 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         .replace(/[^a-z0-9]+/gi, ' ')
         .trim().replace(/\s+/g, ' ');
     }
+
+    function getNormalizedArtistNameVariants(value) {
+      const original = String(value || '').trim();
+      const parenthetical = [...original.matchAll(/\(([^)]+)\)/g)].map(match => match[1].trim());
+      const withoutParenthetical = original.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+      const rawVariants = [
+        original,
+        withoutParenthetical,
+        ...parenthetical,
+        transliterateCatalogText(original),
+        transliterateCatalogText(withoutParenthetical),
+        ...parenthetical.map(transliterateCatalogText)
+      ];
+      return [...new Set(rawVariants.map(normalizeCatalogText).filter(Boolean))];
+    }
     function normalizedCatalogTitle(value) {
       const stripped = typeof stripFeatFromTitle === 'function' ? stripFeatFromTitle(String(value || '')) : String(value || '');
       return normalizeCatalogText(stripped);
@@ -2087,12 +2102,12 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     function isCatalogCandidateMatch(track, candidate, provider) {
       const expectedTitle = normalizedCatalogTitle(track.cleanTitle || track.displayTitle || '');
       const actualTitle = normalizedCatalogTitle(provider === 'apple' ? candidate.trackName : candidate.name);
-      const expectedArtist = normalizeCatalogText(getPrimaryArtistForCatalog(track));
+      const expectedArtists = new Set(getNormalizedArtistNameVariants(getPrimaryArtistForCatalog(track)));
       const actualArtists = provider === 'apple'
         ? String(candidate.artistName || '').split(/\s*(?:,|&|\/|\+|\bfeat\.?\b|\bft\.?\b|\bx\b|при участии)\s*/i)
         : (Array.isArray(candidate.artists) ? candidate.artists.map(artist => artist && artist.name ? artist.name : '') : []);
       if (!expectedTitle || !expectedArtist || expectedTitle !== actualTitle) return false;
-      if (!actualArtists.some(name => normalizeCatalogText(name) === expectedArtist)) return false;
+      if (!actualArtists.some(name => expectedArtists.has(normalizeCatalogText(name)))) return false;
 
       const candidateTitle = provider === 'apple' ? candidate.trackName : candidate.name;
       if (hasSuspiciousReleaseLabel(candidateTitle)) return false;
@@ -2212,11 +2227,18 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     async function fetchAppleArtistLookupResults(artistName, country, knownArtistId = null) {
       let artistId = knownArtistId;
       if (!artistId) {
-        const expectedName = normalizeCatalogText(artistName);
+        const expectedNames = new Set(getNormalizedArtistNameVariants(artistName));
+        const originalName = String(artistName || '').trim();
+        const parentheticalNames = [...originalName.matchAll(/\(([^)]+)\)/g)].map(match => match[1].trim());
+        const withoutParenthetical = originalName.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
         const searchTerms = [...new Set([
-          String(artistName || '').trim(),
-          transliterateCatalogText(artistName).trim()
-        ].filter(Boolean))];
+          originalName,
+          withoutParenthetical,
+          ...parentheticalNames,
+          transliterateCatalogText(originalName),
+          transliterateCatalogText(withoutParenthetical),
+          ...parentheticalNames.map(transliterateCatalogText)
+        ].map(value => String(value || '').trim()).filter(Boolean))];
 
         // Some Russian performers are indexed under their Latin stage name
         // even when Genius and the user-facing search use Cyrillic.
@@ -2234,7 +2256,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           }
 
           const artist = artistData.results.find(item =>
-            item && item.artistId && normalizeCatalogText(item.artistName) === expectedName
+            item && item.artistId && expectedNames.has(normalizeCatalogText(item.artistName))
           );
           if (artist) {
             artistId = artist.artistId;
@@ -3007,7 +3029,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           throw new Error('Apple Music не вернул полноформатные песни этого исполнителя.');
         }
 
-        const expectedArtist = normalizeCatalogText(artistName);
+        const expectedArtists = new Set(getNormalizedArtistNameVariants(artistName));
         const seenKeys = new Set();
         const tracks = [];
 
@@ -3016,7 +3038,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           if (hasSuspiciousReleaseLabel(candidate.trackName) || hasSuspiciousReleaseLabel(candidate.collectionName)) continue;
 
           const creditedArtists = String(candidate.artistName).split(/\s*(?:,|&|\/|\+|\bfeat\.?\b|\bft\.?\b|\bx\b|при участии)\s*/i);
-          if (!creditedArtists.some(name => normalizeCatalogText(name) === expectedArtist)) continue;
+          if (!creditedArtists.some(name => expectedArtists.has(normalizeCatalogText(name)))) continue;
 
           const durationMs = Number(candidate.trackTimeMillis);
           if (!Number.isFinite(durationMs) || durationMs < 60000) continue;
@@ -3054,7 +3076,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         const sourceId = 'apple-' + String(artistId || normalizeCatalogText(artistName));
         const existingIdx = appState.blocks.findIndex(block =>
           block.type === 'artist' &&
-          (String(block.sourceId) === sourceId || normalizeCatalogText(block.name) === expectedArtist)
+          (String(block.sourceId) === sourceId || getNormalizedArtistNameVariants(block.name).some(name => expectedArtists.has(name)))
         );
         const blockObj = {
           uid: existingIdx >= 0 ? appState.blocks[existingIdx].uid : uid('blk'),
