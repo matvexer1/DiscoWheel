@@ -119,7 +119,7 @@ test('duel preview, close and winner buttons work', async ({ page }) => {
   await expect(page.locator('#duel-modal')).toBeHidden();
 
   const spinButton = page.locator('#hub-spin-btn');
-  await page.locator('.dw-stage').evaluate(element => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
+  await spinButton.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
   await expect(spinButton).toBeInViewport();
   await spinButton.click();
   await expect(page.locator('#duel-modal')).toBeVisible({ timeout: 7_000 });
