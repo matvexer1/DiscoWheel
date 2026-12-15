@@ -73,7 +73,7 @@ async function getTidalToken(env) {
 }
 
 function tidalDurationToMs(value) {
-  const match = /^PT(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?$/i.exec(String(value || ""));
+  const match = /^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/i.exec(String(value || ""));
   if (!match) return 0;
   const hours = Number(match[1] || 0);
   const minutes = Number(match[2] || 0);
@@ -82,10 +82,6 @@ function tidalDurationToMs(value) {
 }
 
 async function tidalSearch(request, env) {
-  if (!env.TIDAL_CLIENT_ID || !env.TIDAL_CLIENT_SECRET) {
-    return json({ error: "TIDAL server credentials are not configured." }, 503);
-  }
-
   const incoming = new URL(request.url);
   const query = (incoming.searchParams.get("q") || "").trim();
   const country = (incoming.searchParams.get("country") || "US").toUpperCase();
@@ -95,6 +91,9 @@ async function tidalSearch(request, env) {
   }
   if (!/^[A-Z]{2}$/.test(country)) {
     return json({ error: "A valid two-letter country code is required." }, 400);
+  }
+  if (!env.TIDAL_CLIENT_ID || !env.TIDAL_CLIENT_SECRET) {
+    return json({ error: "TIDAL server credentials are not configured." }, 503);
   }
 
   for (let attempt = 0; attempt < 2; attempt++) {
