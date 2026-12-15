@@ -33,7 +33,7 @@ async function preparePage(page) {
 
   await page.goto('/');
   // Tailwind CDN is blocked for deterministic tests; restore its essential visibility utility.
-  await page.addStyleTag({ content: '.hidden { display: none !important; }' });
+  await page.addStyleTag({ content: '.hidden { display: none !important; } html, html * { scroll-behavior: auto !important; }' });
 
   await expect(page.locator('#slots-slider')).toBeVisible();
   await expect(page.locator('#search-btn')).toBeEnabled();
