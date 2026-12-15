@@ -4,7 +4,7 @@ DiscoWheel is a browser-based music discography wheel.
 
 ## Run locally
 
-The site uses Cloudflare Worker APIs to verify Genius imports against the Spotify and Apple/iTunes music catalogs. For full functionality, run it through the Cloudflare Worker deployment rather than opening the HTML file directly. Apple/iTunes Search is queried once per artist or album import where possible to respect its approximate 20-requests-per-minute limit.
+The site uses Cloudflare Worker APIs to verify Genius imports against Apple/iTunes and, when configured, Spotify and TIDAL catalogs. For full functionality, run it through the Cloudflare Worker deployment rather than opening the HTML file directly. Apple/iTunes Search is queried once per artist or album import where possible to respect its approximate 20-requests-per-minute limit.
 
 ## Deploy with Cloudflare Workers Builds
 
@@ -20,11 +20,11 @@ The Worker entry point is `worker.js`. Static site files are served from `public
 
 ## Music catalog verification
 
-Genius imports are checked against the Apple/iTunes catalog and, when configured, Spotify's public catalog. A track is kept only when an exact normalized title and primary-artist match is found with a duration of at least 60 seconds. Tracks labeled as snippets, unreleased, leaks, demos, previews, or rough mixes are rejected. Unconfirmed tracks are removed from the import.
+Genius imports are checked against Apple's catalog and, when configured, Spotify and TIDAL's public catalogs. A track is kept only when an exact normalized title and primary-artist match is found with a duration of at least 60 seconds. TIDAL results marked as non-public are rejected. Tracks labeled as snippets, unreleased, leaks, demos, previews, or rough mixes are rejected. Unconfirmed tracks are removed from the import.
 
 Apple/iTunes Search is available without visitor sign-in and searches a storefront based on the browser locale (with the US storefront as a fallback). The API is queried once per artist or album import where possible and cached at the Worker edge, respecting Apple's published approximate limit of 20 calls per minute.
 
-Spotify is optional. When configured, the site uses Spotify's Client Credentials flow on the server for public catalog search. Visitors do not need to connect their personal Spotify accounts.
+Spotify and TIDAL are optional. When configured, the site uses each provider's server-side Client Credentials flow for public catalog search. Visitors do not need to connect their personal accounts.
 
 To enable Spotify, add these values in the Worker's runtime **Settings → Variables and Secrets** section:
 
@@ -33,7 +33,14 @@ To enable Spotify, add these values in the Worker's runtime **Settings → Varia
 
 Do not put the Client Secret in this repository, in the browser code, or in build logs. Do not add it to the Build configuration variables shown in the Builds settings.
 
-Spotify integration only searches public catalog metadata. It does not access a visitor's private Spotify account, playlists, or library. If both catalogs cannot be queried reliably, the import is cancelled rather than adding unverified tracks.
+To enable TIDAL, add these values in the Worker's runtime **Settings → Variables and Secrets** section:
+
+- `TIDAL_CLIENT_ID` — the TIDAL app Client ID.
+- `TIDAL_CLIENT_SECRET` — the TIDAL app Client Secret (store as a secret).
+
+TIDAL search uses OAuth Client Credentials. The TIDAL application also needs catalog-search access (at least the THIRD_PARTY access tier). The status endpoint only confirms that credentials are present; a real search is needed to verify that TIDAL has granted the required API access. Do not put the TIDAL Client Secret in this repository, in browser code, or in build logs.
+
+SoundCloud is intentionally not used as a verification source because user uploads can include demos, snippets, leaks, and unofficial versions.
 ## Notes
 
 - The quiz mode and one-click artist starter suggestions have been removed.
