@@ -50,19 +50,38 @@ async function geniusSearch(request) {
     return json({ error: "Invalid Genius search path." }, 400);
   }
 
-  // This public proxy is deliberately limited to Genius search endpoints.
-  if (
-    target.origin !== "https://genius.com" ||
-    !/^\/api\/search\/(multi|artist|album|song)$/.test(target.pathname)
-  ) {
-    return json({ error: "Only Genius search endpoints are allowed." }, 400);
+  // Allow only the exact Genius API routes used by DiscoWheel:
+  // search, an artist's songs, and an album's tracks. This is not an open proxy.
+  const isSearch = /^\/api\/search\/(multi|artist|album|song)$/.test(target.pathname);
+  const isArtistSongs = /^\/api\/artists\/\d+\/songs$/.test(target.pathname);
+  const isAlbumTracks = /^\/api\/albums\/\d+\/tracks$/.test(target.pathname);
+
+  if (target.origin !== "https://genius.com" || !(isSearch || isArtistSongs || isAlbumTracks)) {
+    return json({ error: "This Genius API endpoint is not allowed." }, 400);
   }
 
-  const query = (target.searchParams.get("q") || "").trim();
-  if (!query || query.length > 200) {
-    return json({ error: "A search query is required (max 200 characters)." }, 400);
+  if (isSearch) {
+    const query = (target.searchParams.get("q") || "").trim();
+    if (!query || query.length > 200) {
+      return json({ error: "A search query is required (max 200 characters)." }, 400);
+    }
+    target.searchParams.set("q", query);
+  } else if (isArtistSongs) {
+    const allowedParams = new Set(["sort", "per_page", "page"]);
+    for (const key of target.searchParams.keys()) {
+      if (!allowedParams.has(key)) return json({ error: "Unsupported artist songs parameter." }, 400);
+    }
+    const sort = target.searchParams.get("sort") || "popularity";
+    const perPage = Number(target.searchParams.get("per_page") || 50);
+    const page = Number(target.searchParams.get("page") || 1);
+    if (sort !== "popularity" || !Number.isInteger(perPage) || perPage < 1 || perPage > 50 ||
+        !Number.isInteger(page) || page < 1 || page > 3) {
+      return json({ error: "Invalid artist songs pagination." }, 400);
+    }
+    target.search = new URLSearchParams({ sort, per_page: String(perPage), page: String(page) }).toString();
+  } else if (target.search) {
+    return json({ error: "Album tracks does not accept query parameters." }, 400);
   }
-  target.searchParams.set("q", query);
 
   try {
     const upstream = await fetch(target.toString(), {
