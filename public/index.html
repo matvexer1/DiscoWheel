@@ -2079,7 +2079,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const actualTitle = normalizedCatalogTitle(provider === 'apple' ? candidate.trackName : candidate.name);
       const expectedArtist = normalizeCatalogText(getPrimaryArtistForCatalog(track));
       const actualArtists = provider === 'apple'
-        ? String(candidate.artistName || '').split(/\\s*(?:,|&|\\/|\\+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bx\\b|при участии)\\s*/i)
+        ? String(candidate.artistName || '').split(/\s*(?:,|&|\/|\+|\bfeat\.?\b|\bft\.?\b|\bx\b|при участии)\s*/i)
         : (Array.isArray(candidate.artists) ? candidate.artists.map(artist => artist && artist.name ? artist.name : '') : []);
       if (!expectedTitle || !expectedArtist || expectedTitle !== actualTitle) return false;
       if (!actualArtists.some(name => normalizeCatalogText(name) === expectedArtist)) return false;
