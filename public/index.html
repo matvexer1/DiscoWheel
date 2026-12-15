@@ -2100,13 +2100,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         ? navigator.languages
         : [navigator.language || ''];
 
-      for (const tag of languageTags) {
-        const match = String(tag).toUpperCase().match(/-([A-Z]{2})(?:-|$)/);
-        if (match && supported.has(match[1])) return [match[1]];
-      }
+      const primaryTag = String(navigator.language || languageTags[0] || '').toUpperCase();
+      const primaryMatch = primaryTag.match(/-([A-Z]{2})(?:-|$)/);
+      if (primaryMatch && supported.has(primaryMatch[1])) return [primaryMatch[1]];
 
       // A Russian UI language does not tell us which Apple storefront the
-      // device uses. Use the device time zone as a regional hint before US.
+      // device uses. Use the device time zone as a regional hint before
+      // considering secondary display languages such as en-US.
       const timeZoneCountries = {
         'Europe/Berlin': 'DE',
         'Europe/Warsaw': 'PL',
@@ -2136,6 +2136,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         const timeZoneCountry = timeZoneCountries[timeZone];
         if (timeZoneCountry && supported.has(timeZoneCountry)) return [timeZoneCountry];
       } catch (_) {}
+
+      for (const tag of languageTags) {
+        const match = String(tag).toUpperCase().match(/-([A-Z]{2})(?:-|$)/);
+        if (match && supported.has(match[1])) return [match[1]];
+      }
 
       return ['US'];
     }
