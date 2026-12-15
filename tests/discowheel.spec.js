@@ -213,8 +213,33 @@ test('iTunes catalog Worker validates requests without allowing arbitrary URL ta
   expect(wrongMethod.status()).toBe(405);
 });
 
-test('catalog filtering keeps exact full-length Apple matches and removes unconfirmed or snippet tracks', async ({ page }) => {
+test('TIDAL catalog Worker validates requests and reports missing credentials', async ({ request }) => {
+  const status = await request.get('/api/tidal/status');
+  expect(status.status()).toBe(200);
+  const statusBody = await status.json();
+  expect(statusBody.available).toBe(false);
+
+  const missingQuery = await request.get('/api/tidal/search');
+  expect(missingQuery.status()).toBe(400);
+
+  const invalidCountry = await request.get('/api/tidal/search?q=Test+Artist&country=ZZZ');
+  expect(invalidCountry.status()).toBe(400);
+
+  const wrongMethod = await request.post('/api/tidal/search', { data: { q: 'Test Artist' } });
+  expect(wrongMethod.status()).toBe(405);
+
+  const missingCredentials = await request.get('/api/tidal/search?q=Test+Artist');
+  expect(missingCredentials.status()).toBe(503);
+});
+
+test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet tracks', async ({ page }) => {
   const pageErrors = await preparePage(page);
+
+  await page.route('**/api/tidal/status', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ available: true, clientIdConfigured: true, clientSecretConfigured: true })
+  }));
 
   await page.route('**/api/spotify/status', route => route.fulfill({
     status: 200,
@@ -231,17 +256,28 @@ test('catalog filtering keeps exact full-length Apple matches and removes unconf
   await page.route('**/api/itunes/search?*', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({
-      resultCount: 1,
-      results: [{
-        wrapperType: 'track',
-        kind: 'song',
-        trackName: 'Confirmed Song',
-        artistName: 'DiscoWheel Test Artist',
-        trackTimeMillis: 184000
-      }]
-    })
+    body: JSON.stringify({ resultCount: 0, results: [] })
   }));
+
+  await page.route('**/api/tidal/search?*', async route => {
+    const url = new URL(route.request().url());
+    const query = url.searchParams.get('q') || '';
+    const trackName = query.includes('Confirmed Song') ? 'Confirmed Song'
+      : query.includes('Restricted Upload') ? 'Restricted Upload'
+      : '';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        tracks: trackName ? [{
+          name: trackName,
+          artists: [{ name: 'DiscoWheel Test Artist' }],
+          duration_ms: 184000,
+          accessType: trackName === 'Restricted Upload' ? 'UNLISTED' : 'PUBLIC'
+        }] : []
+      })
+    });
+  });
 
   await page.route('**/api/genius/search?*', async route => {
     const requestUrl = new URL(route.request().url());
@@ -299,6 +335,14 @@ test('catalog filtering keeps exact full-length Apple matches and removes unconf
               primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
               artist_names: 'DiscoWheel Test Artist',
               url: 'https://genius.com/test-snippet-lyrics'
+            },
+            {
+              id: 4,
+              title: 'Restricted Upload',
+              title_with_featured: 'Restricted Upload',
+              primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+              artist_names: 'DiscoWheel Test Artist',
+              url: 'https://genius.com/test-restricted-upload-lyrics'
             }
           ] : [] }
         })
