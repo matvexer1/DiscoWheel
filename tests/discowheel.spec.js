@@ -590,3 +590,64 @@ test('artist import aborts instead of silently omitting failed Genius pages', as
   expect(importedBlockCount).toBe(0);
   expect(pageErrors).toEqual([]);
 });
+
+
+test('artist import paginates beyond three Genius pages', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await page.locator('#spotify-filter-enabled').uncheck();
+
+  await page.route('**/api/genius/search?*', async route => {
+    const requestUrl = new URL(route.request().url());
+    const path = requestUrl.searchParams.get('path') || '';
+    if (path.startsWith('/search/artist')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [{ hits: [{ result: {
+          id: 98765, name: 'DiscoWheel Test Artist', image_url: '', is_verified: true
+        } }]}] } })
+      });
+    }
+    if (path.startsWith('/search/multi')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+    }
+    if (path.startsWith('/artists/98765/songs')) {
+      const pageNumber = Number(new URLSearchParams(path.split('?')[1] || '').get('page') || '1');
+      const count = pageNumber < 4 ? 50 : pageNumber === 4 ? 1 : 0;
+      const songs = Array.from({ length: count }, (_, index) => {
+        const songNumber = (pageNumber - 1) * 50 + index + 1;
+        return {
+          id: songNumber,
+          title: 'Pagination Song ' + songNumber,
+          title_with_featured: 'Pagination Song ' + songNumber,
+          primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+          artist_names: 'DiscoWheel Test Artist',
+          url: 'https://genius.com/pagination-song-' + songNumber + '-lyrics'
+        };
+      });
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { songs } })
+      });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ response: { songs: [] } })
+    });
+  });
+
+  await page.locator('#search-input').fill('DiscoWheel Test Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect(page.locator('#total-active-badge')).toContainText('151 трек', { timeout: 10000 });
+  const importedCount = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []).length;
+  });
+  expect(importedCount).toBe(151);
+  expect(pageErrors).toEqual([]);
+});
