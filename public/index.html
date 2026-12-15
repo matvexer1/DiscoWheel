@@ -2754,6 +2754,52 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       return allTracks;
     }
 
+    async function fetchAppleAlbumLookupResults(albumName, artistName, country) {
+      const expectedAlbum = normalizeCatalogText(albumName);
+      const expectedArtists = new Set(getNormalizedArtistNameVariants(artistName));
+      if (!expectedAlbum || !expectedArtists.size) return [];
+
+      const searchUrl = new URL('https://itunes.apple.com/search');
+      searchUrl.searchParams.set('term', albumName);
+      searchUrl.searchParams.set('country', country);
+      searchUrl.searchParams.set('media', 'music');
+      searchUrl.searchParams.set('entity', 'album');
+      searchUrl.searchParams.set('attribute', 'albumTerm');
+      searchUrl.searchParams.set('limit', '50');
+
+      const albumData = await requestAppleCatalogJsonp(searchUrl);
+      if (!Array.isArray(albumData.results)) {
+        throw new Error('Apple Music/iTunes не вернул список альбомов.');
+      }
+
+      const matchingAlbums = albumData.results.filter(item =>
+        item && item.collectionId &&
+        normalizeCatalogText(item.collectionName) === expectedAlbum &&
+        expectedArtists.has(normalizeCatalogText(item.artistName))
+      );
+      const collectionIds = [...new Set(matchingAlbums.map(item => String(item.collectionId)))];
+      if (!collectionIds.length) return [];
+
+      const allTracks = [];
+      for (let offset = 0; offset < collectionIds.length; offset += 8) {
+        const ids = collectionIds.slice(offset, offset + 8);
+        const lookupUrl = new URL('https://itunes.apple.com/lookup');
+        lookupUrl.searchParams.set('id', ids.join(','));
+        lookupUrl.searchParams.set('country', country);
+        lookupUrl.searchParams.set('entity', 'song');
+        lookupUrl.searchParams.set('limit', '200');
+        const lookupData = await requestAppleCatalogJsonp(lookupUrl);
+        if (!Array.isArray(lookupData.results)) {
+          throw new Error('Apple Music/iTunes не вернул треклист альбома.');
+        }
+        allTracks.push(...lookupData.results.filter(item =>
+          item && item.trackName && item.artistName &&
+          (item.wrapperType === 'track' || item.kind === 'song')
+        ));
+      }
+      return allTracks;
+    }
+
     async function fetchAppleCatalogResults(tracks, searchContext = {}) {
       const kind = searchContext.kind || 'single';
       const firstTrack = tracks[0] || {};
@@ -2770,11 +2816,27 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const errors = [];
       let successfulStores = 0;
 
-      // Artist imports use the artist -> albums -> album tracks lookup chain.
-      // Album and single imports continue to use a focused text search.
+      // Artist and album imports use collection lookup chains so Apple's
+      // relevance-ranked song search cannot silently omit catalog tracks.
       for (const country of countries) {
         let usedArtistLookup = false;
         let artistLookupError = '';
+        if (kind === 'album') {
+          try {
+            const albumTracks = await fetchAppleAlbumLookupResults(
+              query,
+              String(searchContext.artistName || getPrimaryArtistForCatalog(firstTrack)),
+              country
+            );
+            if (albumTracks.length) {
+              allResults.push(...albumTracks);
+              successfulStores++;
+              usedArtistLookup = true;
+            }
+          } catch (error) {
+            artistLookupError = error && error.message ? error.message : 'ошибка поиска треклиста альбома';
+          }
+        }
         if (kind === 'artist') {
           try {
             const artistResults = await fetchAppleArtistLookupResults(query, country);
@@ -3573,7 +3635,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         if (document.getElementById('spotify-filter-enabled')?.checked !== false) {
           showStatusBar(`Проверяем альбом «${albumName}» в музыкальных каталогах...`, 80, true);
           try {
-            const verifiedTracks = await filterTracksByCatalogs(tracks, 'треков', { kind: 'album', name: albumName });
+            const verifiedTracks = await filterTracksByCatalogs(tracks, 'треков', { kind: 'album', name: albumName, artistName });
             tracks.splice(0, tracks.length, ...verifiedTracks);
           } catch (verificationError) {
             hideStatusBar();
