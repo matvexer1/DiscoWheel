@@ -114,6 +114,49 @@ async function geniusSearch(request) {
   }
 }
 
+
+async function itunesSearch(request) {
+  const incoming = new URL(request.url);
+  const query = (incoming.searchParams.get("q") || "").trim();
+  const country = (incoming.searchParams.get("country") || "US").toUpperCase();
+  const attribute = incoming.searchParams.get("attribute") || "";
+
+  if (!query || query.length > 300) {
+    return json({ error: "A search query is required (max 300 characters)." }, 400);
+  }
+  if (!/^[A-Z]{2}$/.test(country)) {
+    return json({ error: "A valid two-letter storefront country is required." }, 400);
+  }
+  if (attribute && !["artistTerm", "albumTerm", "songTerm"].includes(attribute)) {
+    return json({ error: "Unsupported iTunes search attribute." }, 400);
+  }
+
+  const target = new URL("https://itunes.apple.com/search");
+  target.searchParams.set("term", query);
+  target.searchParams.set("country", country);
+  target.searchParams.set("media", "music");
+  target.searchParams.set("entity", "song");
+  target.searchParams.set("limit", "200");
+  if (attribute) target.searchParams.set("attribute", attribute);
+
+  try {
+    const upstream = await fetch(target.toString(), {
+      headers: { "Accept": "application/json" },
+      cf: { cacheEverything: true, cacheTtl: 600 }
+    });
+    if (!upstream.ok) {
+      return json({ error: "Apple catalog returned HTTP " + upstream.status + "." }, 502);
+    }
+    const data = await upstream.json().catch(() => null);
+    if (!data || !Array.isArray(data.results)) {
+      return json({ error: "Apple catalog returned an invalid response." }, 502);
+    }
+    return json(data, 200, { "Cache-Control": "public, max-age=300" });
+  } catch (error) {
+    return json({ error: error?.message || "Apple catalog request failed." }, 502);
+  }
+}
+
 async function spotifySearch(request, env) {
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) {
     return json({ error: "Spotify server credentials are not configured." }, 503);
@@ -159,6 +202,11 @@ export default {
     if (url.pathname === "/api/genius/search") {
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405, { Allow: "GET" });
       return geniusSearch(request);
+    }
+
+    if (url.pathname === "/api/itunes/search") {
+      if (request.method !== "GET") return json({ error: "Method not allowed." }, 405, { Allow: "GET" });
+      return itunesSearch(request);
     }
 
     if (url.pathname === "/api/spotify/status") {
