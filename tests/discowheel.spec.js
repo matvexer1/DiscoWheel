@@ -1064,3 +1064,90 @@ test('tournament standings can be exported as a PNG image', async ({ page }) => 
   expect(download.suggestedFilename()).toMatch(/discowheel-tournament-.*\.png$/);
   expect(pageErrors).toEqual([]);
 });
+
+test('track editor previews are available per track and require exact title plus artist', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pausedState = new WeakMap();
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+      configurable: true,
+      get() { return pausedState.get(this) !== false; }
+    });
+    HTMLMediaElement.prototype.play = function () {
+      pausedState.set(this, false);
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function () {
+      pausedState.set(this, true);
+    };
+  });
+
+  const pageErrors = await preparePage(page);
+  await page.route('https://itunes.apple.com/search?**', async route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    const results = [
+      {
+        trackName: 'Same Name Song',
+        artistName: 'Wrong Artist',
+        trackTimeMillis: 190000,
+        previewUrl: 'https://audio-ssl.itunes.apple.com/wrong-artist-preview.m4a'
+      },
+      {
+        trackName: 'Same Name Song',
+        artistName: 'Preview Test Artist',
+        trackTimeMillis: 190000,
+        previewUrl: 'https://audio-ssl.itunes.apple.com/exact-preview.m4a'
+      },
+      {
+        trackName: 'Only Wrong Match',
+        artistName: 'Different Artist',
+        trackTimeMillis: 190000,
+        previewUrl: 'https://audio-ssl.itunes.apple.com/wrong-track-preview.m4a'
+      },
+      {
+        trackName: 'Only Wrong Match (Live)',
+        artistName: 'Preview Test Artist',
+        trackTimeMillis: 190000,
+        previewUrl: 'https://audio-ssl.itunes.apple.com/live-preview.m4a'
+      }
+    ];
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await addManualTrack(page, 'Preview Test Artist', 'Same Name Song');
+  await addManualTrack(page, 'Preview Test Artist', 'Only Wrong Match');
+  await page.locator('.open-editor-btn').first().click();
+
+  const previewButtons = page.locator('.editor-preview-btn');
+  await expect(previewButtons).toHaveCount(2);
+
+  await previewButtons.nth(0).click();
+  await expect(previewButtons.nth(0)).toHaveText('Ⅱ');
+  await expect(page.locator('#editor-preview-audio')).toHaveAttribute('src', /exact-preview\.m4a/);
+  const stateAfterExactMatch = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []);
+  });
+  expect(stateAfterExactMatch.find(track => track.displayTitle === 'Same Name Song').previewVerified).toBe(true);
+  expect(stateAfterExactMatch.find(track => track.displayTitle === 'Same Name Song').previewUrl).toContain('exact-preview.m4a');
+
+  await previewButtons.nth(0).click();
+  await expect(previewButtons.nth(0)).toHaveText('▶');
+  await previewButtons.nth(1).click();
+  await expect(previewButtons.nth(1)).toBeDisabled();
+  await expect(previewButtons.nth(1)).toHaveText('—');
+
+  const stateAfterMismatch = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []);
+  });
+  const rejectedTrack = stateAfterMismatch.find(track => track.displayTitle === 'Only Wrong Match');
+  expect(rejectedTrack.previewUrl).toBe('');
+  expect(rejectedTrack.previewVerified).not.toBe(true);
+  expect(rejectedTrack.previewChecked).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
