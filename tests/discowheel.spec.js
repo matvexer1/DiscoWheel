@@ -436,7 +436,7 @@ test('artist search falls back to transliterated Apple artist name when Genius i
     const callback = url.searchParams.get('callback');
     const term = url.searchParams.get('term') || '';
     const entity = url.searchParams.get('entity');
-    const results = entity === 'musicArtist' && term === 'Slava KPSS'
+    const results = entity === 'musicArtist' && term.toLowerCase() === 'slava kpss'
       ? [{ artistId: 1156448492, artistName: 'Slava KPSS' }]
       : [];
     return route.fulfill({
