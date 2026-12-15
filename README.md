@@ -22,7 +22,7 @@ The Worker entry point is `worker.js`. Static site files are served from `public
 
 Genius imports are checked against Apple's catalog and, when configured, Spotify and TIDAL's public catalogs. A track is kept only when an exact normalized title and primary-artist match is found with a duration of at least 60 seconds. TIDAL results marked as non-public are rejected. Tracks labeled as snippets, unreleased, leaks, demos, previews, or rough mixes are rejected. Unconfirmed tracks are removed from the import.
 
-Apple/iTunes Search is available without visitor sign-in and searches a storefront based on the browser locale (with the US storefront as a fallback). The API is queried once per artist or album import where possible and cached at the Worker edge, respecting Apple's published approximate limit of 20 calls per minute.
+Apple/iTunes Search is available without visitor sign-in and uses the browser's locale to choose a single storefront per import. Searches use Apple's documented JSONP interface directly from each visitor's browser instead of routing every visitor through one shared Worker IP. Results are cached in the browser for 10 minutes, and the app queries once per artist or album import where possible to respect Apple's published approximate limit of 20 calls per minute.
 
 Spotify and TIDAL are optional. When configured, the site uses each provider's server-side Client Credentials flow for public catalog search. Visitors do not need to connect their personal accounts.
 
