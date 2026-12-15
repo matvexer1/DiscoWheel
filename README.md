@@ -41,6 +41,16 @@ To enable TIDAL, add these values in the Worker's runtime **Settings → Variabl
 TIDAL search uses OAuth Client Credentials. The TIDAL application also needs catalog-search access (at least the THIRD_PARTY access tier). The status endpoint only confirms that credentials are present; a real search is needed to verify that TIDAL has granted the required API access. Do not put the TIDAL Client Secret in this repository, in browser code, or in build logs.
 
 SoundCloud is intentionally not used as a verification source because user uploads can include demos, snippets, leaks, and unofficial versions.
+## Wheel management
+
+- Multiple artist, album and single-track blocks can be mixed on one wheel. Each block has its own weight.
+- Import filters can exclude remixes, live versions, instrumentals, skits and interludes, and limit results to a release-year range. They affect new imports only.
+- Up to 20 named wheel snapshots can be stored in the current browser on the current device. Browser storage is not synced between devices.
+- Use the JSON export/import controls to move a full wheel, including tracks and settings, between devices. Imported JSON is validated before it replaces the current wheel.
+- Tournament standings can be exported as a PNG image from the standings window.
+
+Spotify and Apple Music playlist export is not included yet; the current JSON transfer works independently of music-service accounts.
+
 ## Notes
 
 - The quiz mode and one-click artist starter suggestions have been removed.
