@@ -977,11 +977,11 @@
         <!-- Проверка наличия треков в Spotify -->
         <div class="pt-3 border-t border-[#293142]/70 space-y-2">
           <div id="spotify-connection-status" class="text-[11px] text-slate-400">
-            Проверяем доступность общего подключения Spotify...
+            Подключаем проверку музыкальных каталогов...
           </div>
           <label class="inline-flex items-start gap-2 text-[11px] text-slate-400">
             <input id="spotify-filter-enabled" type="checkbox" class="mt-0.5 rounded accent-[#1db954]" checked>
-            <span>Удалять из импорта треки, которых нет в Spotify (неоднозначные совпадения пропускать)</span>
+            <span>Удалять неподтверждённые треки (Spotify или Apple Music/iTunes); сниппеты и демо исключать</span>
           </label>
         </div>
 
@@ -2019,15 +2019,16 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     // =========================================================================
-    // SPOTIFY: общий серверный доступ к публичному каталогу
+    // MUSIC CATALOG VERIFICATION: Spotify + Apple/iTunes
     // =========================================================================
     let spotifyServiceAvailable = false;
+    let spotifyServiceInitialized = false;
 
-    function spotifyStatus(message, isError = false) {
+    function catalogStatus(message, isError = false) {
       const el = document.getElementById('spotify-connection-status');
       if (!el) return;
       el.textContent = message;
-      el.className = `text-[11px] ${isError ? 'text-rose-300' : 'text-slate-400'}`;
+      el.className = "text-[11px] " + (isError ? "text-rose-300" : "text-slate-400");
     }
 
     async function initSpotifyService() {
@@ -2036,29 +2037,122 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         const data = await response.json();
         spotifyServiceAvailable = response.ok && data.available === true;
         if (spotifyServiceAvailable) {
-          spotifyStatus('✓ Общая проверка Spotify доступна. Подключать личный аккаунт не нужно.');
+          catalogStatus('✓ Проверка через Apple Music/iTunes и Spotify доступна.');
         } else {
-          spotifyStatus('Проверка Spotify пока не настроена на сервере. Остальные функции DiscoWheel работают.', true);
+          catalogStatus('Apple Music/iTunes готовы к проверке. Spotify не настроен — импорт всё равно будет проверяться через Apple.');
         }
       } catch (_) {
         spotifyServiceAvailable = false;
-        spotifyStatus('Не удалось связаться с сервером Spotify. Остальные функции DiscoWheel работают.', true);
+        catalogStatus('Apple Music/iTunes готовы к проверке. Spotify сейчас недоступен.', true);
+      } finally {
+        spotifyServiceInitialized = true;
       }
     }
 
-    function normalizeSpotifyText(value) {
+    function normalizeCatalogText(value) {
       return String(value || '').toLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/&/g, 'and')
-        .replace(/[’'`]/g, '')
+        .replace(/[’'\u0060\u2019]/g, '')
         .replace(/[^a-z0-9а-яё]+/gi, ' ')
         .trim().replace(/\s+/g, ' ');
     }
 
+    function normalizedCatalogTitle(value) {
+      const stripped = typeof stripFeatFromTitle === 'function' ? stripFeatFromTitle(String(value || '')) : String(value || '');
+      return normalizeCatalogText(stripped);
+    }
+
+    function getPrimaryArtistForCatalog(track) {
+      if (track && track.primaryArtist) return String(track.primaryArtist).trim();
+      const names = String((track && (track.fullArtists || track.artistName)) || '').trim();
+      return names.split(/\s+(?:feat\.?|ft\.?)\s+|\s+при\s+уч\.?\s+/i)[0].split(/\s+[&,]\s+/)[0].trim();
+    }
+
+    function hasSuspiciousReleaseLabel(value) {
+      const title = String(value || '').toLowerCase();
+      return /\b(snippet|unreleased|leak(?:ed)?|demo|teaser|preview)\b|rough[\s_-]*mix/i.test(title) ||
+        /сниппет|демо|неизданн|утечк/i.test(title);
+    }
+
+    function isCatalogCandidateMatch(track, candidate, provider) {
+      const expectedTitle = normalizedCatalogTitle(track.cleanTitle || track.displayTitle || '');
+      const actualTitle = normalizedCatalogTitle(provider === 'apple' ? candidate.trackName : candidate.name);
+      const expectedArtist = normalizeCatalogText(getPrimaryArtistForCatalog(track));
+      const actualArtists = provider === 'apple'
+        ? [candidate.artistName || '']
+        : (Array.isArray(candidate.artists) ? candidate.artists.map(artist => artist && artist.name ? artist.name : '') : []);
+      if (!expectedTitle || !expectedArtist || expectedTitle !== actualTitle) return false;
+      if (!actualArtists.some(name => normalizeCatalogText(name) === expectedArtist)) return false;
+
+      const candidateTitle = provider === 'apple' ? candidate.trackName : candidate.name;
+      if (hasSuspiciousReleaseLabel(candidateTitle)) return false;
+
+      const durationMs = Number(provider === 'apple' ? candidate.trackTimeMillis : candidate.duration_ms);
+      // Short catalogue entries are treated as snippets for this import-cleaning use case.
+      if (!Number.isFinite(durationMs) || durationMs < 60000) return false;
+      return true;
+    }
+
+    function getAppleStorefronts() {
+      const locale = String(navigator.language || '').toUpperCase();
+      const match = locale.match(/-([A-Z]{2})$/);
+      const region = match && match[1] ? match[1] : 'US';
+      const supported = new Set(['US', 'GB', 'EE', 'PL', 'DE', 'FR', 'CA', 'AU', 'JP', 'NL', 'SE', 'FI', 'NO', 'DK', 'ES', 'IT', 'IE', 'AT', 'CH', 'CZ', 'LT', 'LV']);
+      const primary = supported.has(region) ? region : 'US';
+      return primary === 'US' ? ['US'] : [primary, 'US'];
+    }
+
+    async function fetchAppleCatalogResults(tracks, searchContext = {}) {
+      const kind = searchContext.kind || 'single';
+      const firstTrack = tracks[0] || {};
+      const query = kind === 'artist'
+        ? String(searchContext.name || getPrimaryArtistForCatalog(firstTrack))
+        : kind === 'album'
+          ? String(searchContext.name || firstTrack.albumTitle || '')
+          : [firstTrack.cleanTitle || firstTrack.displayTitle || '', getPrimaryArtistForCatalog(firstTrack)].filter(Boolean).join(' ');
+      if (!query.trim()) throw new Error('Недостаточно данных для поиска в Apple Music/iTunes.');
+
+      const attribute = kind === 'artist' ? 'artistTerm' : kind === 'album' ? 'albumTerm' : '';
+      const countries = getAppleStorefronts();
+      const allResults = [];
+      const errors = [];
+      let successfulStores = 0;
+
+      // Search once per artist/album rather than once per track: Apple's Search API
+      // is limited to approximately 20 requests per minute.
+      for (const country of countries) {
+        try {
+          const url = new URL('/api/itunes/search', location.origin);
+          url.searchParams.set('q', query);
+          url.searchParams.set('country', country);
+          if (attribute) url.searchParams.set('attribute', attribute);
+          const response = await fetch(url.toString(), { cache: 'no-store' });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !Array.isArray(data.results)) {
+            throw new Error(data.error || ('Apple Music/iTunes HTTP ' + response.status));
+          }
+          successfulStores++;
+          allResults.push(...data.results);
+        } catch (error) {
+          errors.push(error && error.message ? error.message : 'ошибка Apple Music/iTunes');
+        }
+      }
+
+      if (!successfulStores) {
+        throw new Error('Apple Music/iTunes недоступен: ' + errors.join('; '));
+      }
+      return {
+        results: allResults,
+        incomplete: errors.length > 0,
+        error: errors.join('; ')
+      };
+    }
+
     async function spotifyFindTrack(track) {
       const title = track.cleanTitle || track.displayTitle || '';
-      const artist = (track.fullArtists || '').split(/[,;]|\s+feat\.?\s+|\s+ft\.?\s+/i)[0].trim();
-      if (!title || !artist) return 'uncertain';
+      const artist = getPrimaryArtistForCatalog(track);
+      if (!title || !artist) return false;
 
       const safeTitle = title.replace(/["\\]/g, '');
       const safeArtist = artist.replace(/["\\]/g, '');
@@ -2071,66 +2165,77 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         let detail = '';
         try {
           const errorBody = await response.json();
-          detail = errorBody?.error || errorBody?.message || '';
+          detail = errorBody && (errorBody.error || errorBody.message) ? (errorBody.error || errorBody.message) : '';
         } catch (_) {}
         throw new Error('Spotify API: HTTP ' + response.status + (detail ? ' — ' + detail : ''));
       }
       const data = await response.json();
-      const wantedTitle = normalizeSpotifyText(title);
-      const wantedArtist = normalizeSpotifyText(artist);
-      const matches = data.tracks?.items || [];
-      const exact = matches.some(item => {
-        const titleMatch = normalizeSpotifyText(item.name) === wantedTitle;
-        const artistMatch = (item.artists || []).some(a => normalizeSpotifyText(a.name) === wantedArtist);
-        return titleMatch && artistMatch && item.is_playable !== false;
-      });
-      if (exact) return 'found';
-      return matches.length ? 'uncertain' : 'missing';
+      const matches = data.tracks && Array.isArray(data.tracks.items) ? data.tracks.items : [];
+      return matches.some(item => isCatalogCandidateMatch(track, item, 'spotify'));
     }
 
-    async function filterTracksBySpotify(tracks, contextLabel = 'треки') {
-      const enabled = document.getElementById('spotify-filter-enabled')?.checked !== false;
-      if (!enabled) return tracks;
-      if (!spotifyServiceAvailable) {
-        spotifyStatus('Общая проверка Spotify пока недоступна. Треки оставлены без фильтрации.', true);
-        return tracks;
+    async function verifyTrackAgainstCatalogs(track, appleData) {
+      if (hasSuspiciousReleaseLabel(track.displayTitle) || hasSuspiciousReleaseLabel(track.cleanTitle)) {
+        return { found: false, reason: 'suspicious-title' };
       }
+
+      const appleFound = appleData.results.some(item => isCatalogCandidateMatch(track, item, 'apple'));
+      if (appleFound) return { found: true, source: 'Apple Music/iTunes' };
+
+      let spotifyError = null;
+      if (spotifyServiceAvailable) {
+        try {
+          if (await spotifyFindTrack(track)) return { found: true, source: 'Spotify' };
+        } catch (error) {
+          spotifyError = error;
+        }
+      }
+
+      if (appleData.incomplete) {
+        throw new Error('Проверка Apple Music/iTunes неполная (' + appleData.error + '); ' + (spotifyError ? spotifyError.message : 'нет подтверждения Spotify') + '.');
+      }
+      if (spotifyError) {
+        throw new Error('Apple Music/iTunes не подтвердил трек, а Spotify недоступен: ' + spotifyError.message);
+      }
+
+      return { found: false, reason: 'not-found' };
+    }
+
+    async function filterTracksByCatalogs(tracks, contextLabel = 'треков', searchContext = {}) {
+      const filterElement = document.getElementById('spotify-filter-enabled');
+      const enabled = !filterElement || filterElement.checked !== false;
+      if (!enabled) return tracks;
+      if (!tracks.length) return [];
+
+      if (!spotifyServiceInitialized) await initSpotifyService();
+      const appleData = await fetchAppleCatalogResults(tracks, searchContext);
       const kept = [];
       let removed = 0;
-      let uncertain = 0;
+      let appleConfirmed = 0;
+      let spotifyConfirmed = 0;
+
       for (let i = 0; i < tracks.length; i++) {
         const track = tracks[i];
         if (stopEarlyRequested) {
-          kept.push(...tracks.slice(i));
-          break;
+          throw new Error('Проверка остановлена пользователем. Импорт отменён, чтобы не добавлять непроверенные треки.');
         }
-        try {
-          const result = await spotifyFindTrack(track);
-          if (result === 'found') kept.push(track);
-          else if (result === 'uncertain') {
-            kept.push(track);
-            uncertain++;
-          } else {
-            removed++;
-          }
-        } catch (error) {
-          const remaining = tracks.length - i;
-          kept.push(...tracks.slice(i));
-          if (/Spotify API: HTTP 403/i.test(error?.message || '')) {
-            spotifyStatus(`Spotify запретил проверку (403). ${remaining} оставшихся треков сохранены без проверки.`, true);
-            showToast('Spotify вернул 403: Genius-треки сохранены, но не подтверждены Spotify.', true);
-          } else {
-            spotifyStatus(`Проверка прервана: ${error.message}. ${remaining} оставшихся треков сохранены без проверки.`, true);
-          }
-          break;
+
+        const result = await verifyTrackAgainstCatalogs(track, appleData);
+        if (result.found) {
+          kept.push(track);
+          if (result.source === 'Spotify') spotifyConfirmed++;
+          else appleConfirmed++;
+        } else {
+          removed++;
         }
+
         if (i % 5 === 0 || i === tracks.length - 1) {
-          showStatusBar(`Spotify: проверено ${i + 1}/${tracks.length} ${contextLabel}...`, Math.round((i + 1) / tracks.length * 100), true);
+          showStatusBar('Каталоги: проверено ' + (i + 1) + '/' + tracks.length + ' ' + contextLabel + '...', Math.round((i + 1) / tracks.length * 100), true);
         }
       }
-      if (removed || uncertain) {
-        showToast(`Spotify: удалено ${removed}, оставлено для проверки ${uncertain}.`);
-      }
+
+      showToast('Проверка каталогов: подтверждено ' + kept.length + ', удалено ' + removed + ' неподтверждённых.');
+      catalogStatus('Проверка завершена: Apple Music/iTunes — ' + appleConfirmed + ', Spotify — ' + spotifyConfirmed + '.');
       return kept;
     }
 
@@ -2354,6 +2459,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
                 displayTitle: s.title_with_featured || s.title,
                 cleanTitle: clean || s.title,
                 fullArtists,
+                primaryArtist: s.primary_artist?.name || fullArtists,
                 albumTitle: s.album?.name || '',
                 releaseYear: formatGeniusReleaseYear(s),
                 isFeat,
@@ -2478,6 +2584,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             displayTitle: rawTitle,
             cleanTitle: clean || rawTitle,
             fullArtists: s.artist_names || s.primary_artist?.name || artistName,
+            primaryArtist: s.primary_artist?.name || artistName,
             albumTitle: s.album?.name || 'Genius',
             releaseYear: formatGeniusReleaseYear(s),
             isFeat,
@@ -2489,16 +2596,22 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           });
         }
 
-        if (spotifyServiceAvailable && document.getElementById('spotify-filter-enabled')?.checked !== false) {
-          showStatusBar(`Проверяем дискографию ${artistName} в Spotify...`, 80, true);
-          const verifiedTracks = await filterTracksBySpotify(tracks, 'треков');
-          tracks.splice(0, tracks.length, ...verifiedTracks);
+        if (document.getElementById('spotify-filter-enabled')?.checked !== false) {
+          showStatusBar(`Проверяем дискографию ${artistName} в музыкальных каталогах...`, 80, true);
+          try {
+            const verifiedTracks = await filterTracksByCatalogs(tracks, 'треков', { kind: 'artist', name: artistName });
+            tracks.splice(0, tracks.length, ...verifiedTracks);
+          } catch (verificationError) {
+            hideStatusBar();
+            showErrorBanner(`Импорт отменён: проверка музыкальных каталогов не завершилась. ${String(verificationError?.message || 'ошибка проверки').slice(0, 220)}`, () => addArtistDiscographyById(artistId, artistName, includeFeats));
+            return;
+          }
         }
 
         hideStatusBar();
 
         if (!tracks.length) {
-          showToast(`После проверки Spotify у «${artistName}» не осталось подтверждённых треков`, true);
+          showToast(`После проверки музыкальных каталогов у «${artistName}» не осталось подтверждённых треков`, true);
           return;
         }
 
@@ -2546,6 +2659,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
               displayTitle: rawTitle,
               cleanTitle: stripFeatFromTitle(s.title || rawTitle) || rawTitle,
               fullArtists,
+              primaryArtist: s.primary_artist?.name || artistName,
               albumTitle: albumName,
               releaseYear: formatGeniusReleaseYear(s),
               isFeat,
@@ -2557,16 +2671,22 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             };
           });
 
-        if (spotifyServiceAvailable && document.getElementById('spotify-filter-enabled')?.checked !== false) {
-          showStatusBar(`Проверяем альбом «${albumName}» в Spotify...`, 80, true);
-          const verifiedTracks = await filterTracksBySpotify(tracks, 'треков');
-          tracks.splice(0, tracks.length, ...verifiedTracks);
+        if (document.getElementById('spotify-filter-enabled')?.checked !== false) {
+          showStatusBar(`Проверяем альбом «${albumName}» в музыкальных каталогах...`, 80, true);
+          try {
+            const verifiedTracks = await filterTracksByCatalogs(tracks, 'треков', { kind: 'album', name: albumName });
+            tracks.splice(0, tracks.length, ...verifiedTracks);
+          } catch (verificationError) {
+            hideStatusBar();
+            showErrorBanner(`Импорт отменён: проверка музыкальных каталогов не завершилась. ${String(verificationError?.message || 'ошибка проверки').slice(0, 220)}`, () => addAlbumById(collectionId, albumName, artistName));
+            return;
+          }
         }
 
         hideStatusBar();
 
         if (!tracks.length) {
-          showToast('После проверки Spotify в альбоме не осталось подтверждённых треков', true);
+          showToast('После проверки музыкальных каталогов в альбоме не осталось подтверждённых треков', true);
           return;
         }
 
@@ -2596,29 +2716,20 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     }
 
     async function addSingleTrackToPool(trackData, silent = false) {
-      if (trackData.geniusUrl && spotifyServiceAvailable &&
-          document.getElementById('spotify-filter-enabled')?.checked !== false) {
+      if (trackData.geniusUrl && document.getElementById('spotify-filter-enabled')?.checked !== false) {
         try {
-          showStatusBar(`Проверяем «${trackData.displayTitle}» в Spotify...`, 70);
-          const result = await spotifyFindTrack(trackData);
+          showStatusBar(`Проверяем «${trackData.displayTitle}» в музыкальных каталогах...`, 70);
+          const verified = await filterTracksByCatalogs([trackData], 'треков', { kind: 'single' });
           hideStatusBar();
-          if (result === 'missing') {
-            showToast('Трек не найден в Spotify — не добавлен на колесо.', true);
-            return;
-          }
-          if (result === 'uncertain') {
-            showToast('Совпадение в Spotify неоднозначное — трек пропущен.', true);
+          if (!verified.length) {
+            showToast('Трек не подтверждён в Spotify или Apple Music/iTunes — удалён из импорта.', true);
             return;
           }
         } catch (error) {
           hideStatusBar();
-          if (/Spotify API: HTTP 403/i.test(error?.message || '')) {
-            spotifyStatus('Spotify вернул 403: этот трек будет добавлен с Genius без проверки Spotify.', true);
-            showToast('Spotify не разрешил проверку (403). Трек добавлен без подтверждения.', true);
-          } else {
-            showToast(`Не удалось проверить Spotify: ${error.message}. Трек не добавлен.`, true);
-            return;
-          }
+          catalogStatus(`Проверка каталогов не завершилась: ${error.message}`, true);
+          showToast(`Трек не добавлен: проверка каталогов не завершилась. ${error.message}`, true);
+          return;
         }
       }
       let pool = appState.blocks.find(b => b.uid === SINGLES_BLOCK_UID);
