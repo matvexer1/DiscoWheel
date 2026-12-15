@@ -2199,29 +2199,33 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
     }
 
-    async function fetchAppleArtistLookupResults(artistName, country) {
-      const artistUrl = new URL('https://itunes.apple.com/search');
-      artistUrl.searchParams.set('term', artistName);
-      artistUrl.searchParams.set('country', country);
-      artistUrl.searchParams.set('media', 'music');
-      artistUrl.searchParams.set('entity', 'musicArtist');
-      artistUrl.searchParams.set('limit', '10');
+    async function fetchAppleArtistLookupResults(artistName, country, knownArtistId = null) {
+      let artistId = knownArtistId;
+      if (!artistId) {
+        const artistUrl = new URL('https://itunes.apple.com/search');
+        artistUrl.searchParams.set('term', artistName);
+        artistUrl.searchParams.set('country', country);
+        artistUrl.searchParams.set('media', 'music');
+        artistUrl.searchParams.set('entity', 'musicArtist');
+        artistUrl.searchParams.set('limit', '10');
 
-      const artistData = await requestAppleCatalogJsonp(artistUrl);
-      if (!Array.isArray(artistData.results)) {
-        throw new Error('Apple Music/iTunes не вернул список артистов.');
+        const artistData = await requestAppleCatalogJsonp(artistUrl);
+        if (!Array.isArray(artistData.results)) {
+          throw new Error('Apple Music/iTunes не вернул список артистов.');
+        }
+
+        const expectedName = normalizeCatalogText(artistName);
+        const artist = artistData.results.find(item =>
+          item && item.artistId && normalizeCatalogText(item.artistName) === expectedName
+        );
+        if (!artist) return null;
+        artistId = artist.artistId;
       }
-
-      const expectedName = normalizeCatalogText(artistName);
-      const artist = artistData.results.find(item =>
-        item && item.artistId && normalizeCatalogText(item.artistName) === expectedName
-      );
-      if (!artist) return null;
 
       // First list the artist's releases (albums and singles). An artist-level
       // song lookup is relevance-limited and can omit tracks from older releases.
       const albumsUrl = new URL('https://itunes.apple.com/lookup');
-      albumsUrl.searchParams.set('id', String(artist.artistId));
+      albumsUrl.searchParams.set('id', String(artistId));
       albumsUrl.searchParams.set('country', country);
       albumsUrl.searchParams.set('entity', 'album');
       albumsUrl.searchParams.set('limit', '200');
@@ -2603,37 +2607,76 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       try {
         let items = [];
         if (activeSearchTab === 'artist') {
-          const [multiData, artistData] = await Promise.all([
-            fetchGeniusJson(`/search/multi?q=${encodeURIComponent(query)}`),
-            fetchGeniusJson(`/search/artist?q=${encodeURIComponent(query)}&per_page=10&page=1`),
-          ]);
+          let geniusSearchError = null;
+          try {
+            const [multiData, artistData] = await Promise.all([
+              fetchGeniusJson(`/search/multi?q=${encodeURIComponent(query)}`),
+              fetchGeniusJson(`/search/artist?q=${encodeURIComponent(query)}&per_page=10&page=1`),
+            ]);
 
-          const seenIds = new Set();
-          const pushArtist = (a) => {
-            if (!a || !a.id || seenIds.has(a.id)) return;
-            if (/genius\s+.*translations?/i.test(a.name || '')) return;
-            seenIds.add(a.id);
-            items.push({
-              kind: 'artist',
-              id: a.id,
-              name: a.name,
-              subtitle: a.is_verified ? '✓ Подтверждённый артист Genius' : 'Артист Genius',
-              coverUrl: a.image_url && !a.image_url.includes('default_avatar') ? a.image_url : '',
-            });
-          };
+            const seenIds = new Set();
+            const pushArtist = (a) => {
+              if (!a || !a.id || seenIds.has(a.id)) return;
+              if (/genius\\s+.*translations?/i.test(a.name || '')) return;
+              seenIds.add(a.id);
+              items.push({
+                kind: 'artist',
+                id: a.id,
+                name: a.name,
+                subtitle: a.is_verified ? '✓ Подтверждённый артист Genius' : 'Артист Genius',
+                coverUrl: a.image_url && !a.image_url.includes('default_avatar') ? a.image_url : '',
+              });
+            };
 
-          for (const sec of (artistData.response?.sections || [])) {
-            for (const hit of (sec.hits || [])) {
-              if (hit.result) pushArtist(hit.result);
-            }
-          }
-          for (const sec of (multiData.response?.sections || [])) {
-            for (const hit of (sec.hits || [])) {
-              if (hit.type === 'artist' && hit.result) {
-                pushArtist(hit.result);
-              } else if (hit.type === 'song' && hit.result?.primary_artist) {
-                pushArtist(hit.result.primary_artist);
+            for (const sec of (artistData.response?.sections || [])) {
+              for (const hit of (sec.hits || [])) {
+                if (hit.result) pushArtist(hit.result);
               }
+            }
+            for (const sec of (multiData.response?.sections || [])) {
+              for (const hit of (sec.hits || [])) {
+                if (hit.type === 'artist' && hit.result) {
+                  pushArtist(hit.result);
+                } else if (hit.type === 'song' && hit.result?.primary_artist) {
+                  pushArtist(hit.result.primary_artist);
+                }
+              }
+            }
+          } catch (error) {
+            geniusSearchError = error;
+          }
+
+          if (!items.length) {
+            try {
+              const appleUrl = new URL('https://itunes.apple.com/search');
+              appleUrl.searchParams.set('term', query);
+              appleUrl.searchParams.set('country', getAppleStorefronts()[0] || 'US');
+              appleUrl.searchParams.set('media', 'music');
+              appleUrl.searchParams.set('entity', 'musicArtist');
+              appleUrl.searchParams.set('limit', '10');
+              const appleData = await requestAppleCatalogJsonp(appleUrl);
+              const seenAppleIds = new Set();
+              for (const artist of (appleData.results || [])) {
+                if (!artist || !artist.artistId || !artist.artistName || seenAppleIds.has(String(artist.artistId))) continue;
+                seenAppleIds.add(String(artist.artistId));
+                items.push({
+                  kind: 'apple-artist',
+                  id: artist.artistId,
+                  name: artist.artistName,
+                  subtitle: 'Артист из каталога Apple Music',
+                  coverUrl: '',
+                });
+              }
+              if (items.length) {
+                showToast('Genius не ответил — показываю исполнителей из Apple Music.');
+              } else if (geniusSearchError) {
+                throw new Error('Genius не ответил, а Apple Music не нашёл совпадений.');
+              }
+            } catch (appleError) {
+              if (geniusSearchError) {
+                throw new Error('Genius: ' + String(geniusSearchError.message || 'ошибка поиска') + '. Apple Music: ' + String(appleError.message || 'ошибка поиска'));
+              }
+              throw appleError;
             }
           }
         } else if (activeSearchTab === 'album') {
@@ -2731,7 +2774,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         const sub = item.kind === 'track'
           ? `${item.fullArtists}${item.releaseYear ? ' • ' + item.releaseYear : ''}`
           : item.subtitle;
-        const btnLabel = item.kind === 'artist' ? '+ Дискография' : item.kind === 'album' ? '+ Альбом' : '+ Трек';
+        const btnLabel = item.kind === 'artist' || item.kind === 'apple-artist' ? '+ Дискография' : item.kind === 'album' ? '+ Альбом' : '+ Трек';
 
         return `
           <div class="dw-search-result flex items-center justify-between gap-2.5 bg-[#0d0f14] border border-[#293142] hover:border-[#ffff64]/45 rounded-xl p-2.5 transition">
@@ -2764,6 +2807,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           if (item.kind === 'artist') {
             const includeFeats = document.getElementById('include-feats-checkbox').checked;
             addArtistDiscographyById(item.id, item.name, includeFeats);
+          } else if (item.kind === 'apple-artist') {
+            const includeFeats = document.getElementById('include-feats-checkbox').checked;
+            addArtistDiscographyByAppleId(item.id, item.name, includeFeats);
           } else if (item.kind === 'album') {
             addAlbumById(item.id, item.name, item.artistName);
           } else {
@@ -2879,7 +2925,97 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         refreshAllUI();
         showToast(`🎤 Добавлено с Genius: ${artistName} (${tracks.length} подтверждено из ${seenKeys.size} записей)`);
       } catch (err) {
-        showErrorBanner(`Не удалось загрузить дискографию ${artistName} с Genius: ${String(err?.message || 'ошибка сети').slice(0, 220)}`, () => addArtistDiscographyById(artistId, artistName, includeFeats));
+        const fallbackAdded = await addArtistDiscographyByAppleId(null, artistName, includeFeats, customWeight, customColor);
+        if (fallbackAdded) {
+          showToast(`Genius сейчас недоступен — дискография «${artistName}» загружена из Apple Music.`);
+          return;
+        }
+        showErrorBanner(`Не удалось загрузить «${artistName}». Genius: ${String(err?.message || 'ошибка сети').slice(0, 140)}. Apple Music тоже не смог подтвердить каталог.`, () => addArtistDiscographyById(artistId, artistName, includeFeats));
+      }
+    }
+
+    async function addArtistDiscographyByAppleId(artistId, artistName, includeFeats = true, customWeight = 1, customColor = null) {
+      stopEarlyRequested = false;
+      showStatusBar(`Загружаем релизы из Apple Music: ${artistName}...`, 35, true);
+
+      try {
+        const storefront = getAppleStorefronts()[0] || 'US';
+        const rawTracks = await fetchAppleArtistLookupResults(artistName, storefront, artistId);
+        if (!Array.isArray(rawTracks) || !rawTracks.length) {
+          throw new Error('Apple Music не вернул песни этого исполнителя.');
+        }
+
+        const expectedArtist = normalizeCatalogText(artistName);
+        const seenKeys = new Set();
+        const tracks = [];
+
+        for (const candidate of rawTracks) {
+          if (!candidate || !candidate.trackName || !candidate.artistName) continue;
+          if (hasSuspiciousReleaseLabel(candidate.trackName) || hasSuspiciousReleaseLabel(candidate.collectionName)) continue;
+
+          const creditedArtists = String(candidate.artistName).split(/\\s*(?:,|&|\\/|\\+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bx\\b|при участии)\\s*/i);
+          if (!creditedArtists.some(name => normalizeCatalogText(name) === expectedArtist)) continue;
+
+          const durationMs = Number(candidate.trackTimeMillis);
+          if (!Number.isFinite(durationMs) || durationMs < 60000) continue;
+
+          const isFeat = detectIsFeat(candidate.trackName, candidate.artistName, artistName);
+          if (!includeFeats && isFeat) continue;
+
+          const cleanTitle = stripFeatFromTitle(candidate.trackName) || candidate.trackName;
+          const key = normalizeTitleKey(cleanTitle);
+          if (!key || seenKeys.has(key)) continue;
+          seenKeys.add(key);
+
+          tracks.push({
+            uid: uid('trk'),
+            displayTitle: candidate.trackName,
+            cleanTitle,
+            fullArtists: candidate.artistName,
+            primaryArtist: artistName,
+            albumTitle: candidate.collectionName || 'Apple Music',
+            releaseYear: extractReleaseYear(candidate.releaseDate),
+            isFeat,
+            coverUrl: candidate.artworkUrl100 || candidate.artworkUrl60 || '',
+            geniusUrl: '',
+            previewUrl: '',
+            enabled: true,
+            excluded: false,
+          });
+        }
+
+        if (!tracks.length) {
+          throw new Error('В каталоге Apple Music не осталось подходящих полноформатных треков этого артиста.');
+        }
+
+        hideStatusBar();
+        const sourceId = 'apple-' + String(artistId || normalizeCatalogText(artistName));
+        const existingIdx = appState.blocks.findIndex(block =>
+          block.type === 'artist' &&
+          (String(block.sourceId) === sourceId || normalizeCatalogText(block.name) === expectedArtist)
+        );
+        const blockObj = {
+          uid: existingIdx >= 0 ? appState.blocks[existingIdx].uid : uid('blk'),
+          type: 'artist',
+          sourceId,
+          name: artistName,
+          color: customColor || (existingIdx >= 0 ? appState.blocks[existingIdx].color : nextPaletteColor()),
+          weight: customWeight,
+          includeFeats,
+          tracks,
+        };
+
+        if (existingIdx >= 0) appState.blocks[existingIdx] = blockObj;
+        else appState.blocks.push(blockObj);
+
+        saveAppState();
+        refreshAllUI();
+        showToast(`🎤 Добавлено из Apple Music: ${artistName} (${tracks.length} подтверждённых треков)`);
+        return true;
+      } catch (error) {
+        hideStatusBar();
+        showErrorBanner(`Не удалось загрузить каталог Apple Music для «${artistName}»: ${String(error?.message || 'ошибка сети').slice(0, 240)}`, () => addArtistDiscographyByAppleId(artistId, artistName, includeFeats, customWeight, customColor));
+        return false;
       }
     }
 
