@@ -5,6 +5,24 @@ let cachedTidalToken = null;
 let tidalTokenExpiresAt = 0;
 let tidalTokenRequestInFlight = null;
 
+// Apple Search API is shared by all visitors. Cache identical searches and
+// serialize requests within this Worker isolate to avoid burst traffic.
+const appleSearchCache = new Map();
+const appleSearchInFlight = new Map();
+let appleRequestQueue = Promise.resolve();
+let appleLastRequestAt = 0;
+
+function queueAppleRequest(task) {
+  const next = appleRequestQueue.then(async () => {
+    const waitMs = Math.max(0, 3100 - (Date.now() - appleLastRequestAt));
+    if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+    appleLastRequestAt = Date.now();
+    return task();
+  });
+  appleRequestQueue = next.catch(() => {});
+  return next;
+}
+
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -268,6 +286,22 @@ async function itunesSearch(request) {
     return json({ error: "Unsupported iTunes search attribute." }, 400);
   }
 
+  const cacheKey = [country, attribute, query.toLowerCase().replace(/\\s+/g, " ").trim()].join("|");
+  const cached = appleSearchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return json(cached.data, 200, { "Cache-Control": "public, max-age=300", "X-Apple-Cache": "HIT" });
+  }
+  if (cached) appleSearchCache.delete(cacheKey);
+
+  if (appleSearchInFlight.has(cacheKey)) {
+    try {
+      const data = await appleSearchInFlight.get(cacheKey);
+      return json(data, 200, { "Cache-Control": "public, max-age=300", "X-Apple-Cache": "COALESCED" });
+    } catch (error) {
+      return json({ error: error?.message || "Apple catalog request failed." }, 502);
+    }
+  }
+
   const target = new URL("https://itunes.apple.com/search");
   target.searchParams.set("term", query);
   target.searchParams.set("country", country);
@@ -276,21 +310,48 @@ async function itunesSearch(request) {
   target.searchParams.set("limit", "200");
   if (attribute) target.searchParams.set("attribute", attribute);
 
+  const requestPromise = queueAppleRequest(async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const upstream = await fetch(target.toString(), {
+        headers: { "Accept": "application/json" },
+        cf: { cacheEverything: true, cacheTtl: 600 }
+      });
+
+      if (upstream.status === 429 && attempt === 0) {
+        const retryAfter = Number(upstream.headers.get("Retry-After") || 0);
+        const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 8000) : 5000;
+        if (retryAfter > 8) {
+          throw new Error("Apple catalog is rate-limited (HTTP 429). Please retry later.");
+        }
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+        continue;
+      }
+
+      if (!upstream.ok) {
+        throw new Error("Apple catalog returned HTTP " + upstream.status + ".");
+      }
+      const data = await upstream.json().catch(() => null);
+      if (!data || !Array.isArray(data.results)) {
+        throw new Error("Apple catalog returned an invalid response.");
+      }
+      return data;
+    }
+    throw new Error("Apple catalog is rate-limited (HTTP 429). Please retry later.");
+  });
+
+  appleSearchInFlight.set(cacheKey, requestPromise);
   try {
-    const upstream = await fetch(target.toString(), {
-      headers: { "Accept": "application/json" },
-      cf: { cacheEverything: true, cacheTtl: 600 }
-    });
-    if (!upstream.ok) {
-      return json({ error: "Apple catalog returned HTTP " + upstream.status + "." }, 502);
+    const data = await requestPromise;
+    appleSearchCache.set(cacheKey, { data, expiresAt: Date.now() + 10 * 60 * 1000 });
+    if (appleSearchCache.size > 500) {
+      const oldestKey = appleSearchCache.keys().next().value;
+      if (oldestKey) appleSearchCache.delete(oldestKey);
     }
-    const data = await upstream.json().catch(() => null);
-    if (!data || !Array.isArray(data.results)) {
-      return json({ error: "Apple catalog returned an invalid response." }, 502);
-    }
-    return json(data, 200, { "Cache-Control": "public, max-age=300" });
+    return json(data, 200, { "Cache-Control": "public, max-age=300", "X-Apple-Cache": "MISS" });
   } catch (error) {
     return json({ error: error?.message || "Apple catalog request failed." }, 502);
+  } finally {
+    appleSearchInFlight.delete(cacheKey);
   }
 }
 
