@@ -266,6 +266,7 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
     const query = url.searchParams.get('q') || '';
     const trackName = query.includes('Confirmed Song') ? 'Confirmed Song'
       : query.includes('Restricted Upload') ? 'Restricted Upload'
+      : query.includes('Unknown Access') ? 'Unknown Access'
       : '';
     await route.fulfill({
       status: 200,
@@ -275,7 +276,9 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
           name: trackName,
           artists: [{ name: 'DiscoWheel Test Artist' }],
           duration_ms: 184000,
-          accessType: trackName === 'Restricted Upload' ? 'UNLISTED' : 'PUBLIC'
+          ...(trackName === 'Restricted Upload' ? { accessType: 'UNLISTED' }
+            : trackName === 'Unknown Access' ? {}
+            : { accessType: 'PUBLIC' })
         }] : []
       })
     });
@@ -345,6 +348,14 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
               primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
               artist_names: 'DiscoWheel Test Artist',
               url: 'https://genius.com/test-restricted-upload-lyrics'
+            },
+            {
+              id: 5,
+              title: 'Unknown Access',
+              title_with_featured: 'Unknown Access',
+              primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+              artist_names: 'DiscoWheel Test Artist',
+              url: 'https://genius.com/test-unknown-access-lyrics'
             }
           ] : [] }
         })
