@@ -259,21 +259,28 @@ test('artist catalog verification uses Apple ID lookup and accepts credited coll
     });
   });
 
+  const appleCollectionLookupIds = [];
   await page.route('https://itunes.apple.com/lookup?**', route => {
     const requestUrl = new URL(route.request().url());
     const callback = requestUrl.searchParams.get('callback');
     const isAlbumLookup = requestUrl.searchParams.get('entity') === 'album';
-    const results = isAlbumLookup
-      ? [
-          { wrapperType: 'artist', artistId: 54321, artistName: 'DiscoWheel Test Artist' },
-          { wrapperType: 'collection', collectionId: 111, collectionName: 'Test Album', artistName: 'DiscoWheel Test Artist', trackCount: 3 }
-        ]
-      : [
-          { wrapperType: 'collection', collectionId: 111, collectionName: 'Test Album', artistName: 'DiscoWheel Test Artist' },
-          { wrapperType: 'track', kind: 'song', trackId: 1, trackName: 'First Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 184000 },
-          { wrapperType: 'track', kind: 'song', trackId: 2, trackName: 'Second Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 201000 },
-          { wrapperType: 'track', kind: 'song', trackId: 3, trackName: 'Collaboration Song', artistName: 'DiscoWheel Test Artist, Guest Artist', trackTimeMillis: 192000 }
-        ];
+    let results;
+    if (isAlbumLookup) {
+      results = [
+        { wrapperType: 'artist', artistId: 54321, artistName: 'DiscoWheel Test Artist' },
+        { wrapperType: 'collection', collectionId: 111, collectionName: 'First Album', artistName: 'DiscoWheel Test Artist', trackCount: 2 },
+        { wrapperType: 'collection', collectionId: 222, collectionName: 'Second Single', artistName: 'DiscoWheel Test Artist', trackCount: 1 }
+      ];
+    } else {
+      const ids = (requestUrl.searchParams.get('id') || '').split(',');
+      appleCollectionLookupIds.push(ids.join(','));
+      results = [
+        ...ids.map(id => ({ wrapperType: 'collection', collectionId: Number(id), artistName: 'DiscoWheel Test Artist' })),
+        { wrapperType: 'track', kind: 'song', trackId: 1, collectionId: 111, trackName: 'First Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 184000 },
+        { wrapperType: 'track', kind: 'song', trackId: 2, collectionId: 111, trackName: 'Collaboration Song', artistName: 'DiscoWheel Test Artist, Guest Artist', trackTimeMillis: 192000 },
+        { wrapperType: 'track', kind: 'song', trackId: 3, collectionId: 222, trackName: 'Second Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 201000 }
+      ];
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/javascript',
@@ -334,6 +341,7 @@ test('artist catalog verification uses Apple ID lookup and accepts credited coll
     return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
   });
   expect(importedTracks).toEqual(['First Verified Song', 'Second Verified Song', 'Collaboration Song']);
+  expect(appleCollectionLookupIds).toContain('111,222');
   expect(pageErrors).toEqual([]);
 });
 
@@ -375,13 +383,17 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
   await page.route('https://itunes.apple.com/lookup?**', route => {
     const requestUrl = new URL(route.request().url());
     const callback = requestUrl.searchParams.get('callback');
+    const isAlbumLookup = requestUrl.searchParams.get('entity') === 'album';
+    const results = isAlbumLookup
+      ? [
+          { wrapperType: 'artist', artistId: 12345, artistName: 'DiscoWheel Test Artist' },
+          { wrapperType: 'collection', collectionId: 56789, collectionName: 'Test Album', artistName: 'DiscoWheel Test Artist' }
+        ]
+      : [{ wrapperType: 'collection', collectionId: 56789, collectionName: 'Test Album', artistName: 'DiscoWheel Test Artist' }];
     return route.fulfill({
       status: 200,
       contentType: 'application/javascript',
-      body: callback + '(' + JSON.stringify({
-        resultCount: 1,
-        results: [{ wrapperType: 'artist', artistId: 12345, artistName: 'DiscoWheel Test Artist' }]
-      }) + ');'
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
     });
   });
 
@@ -504,5 +516,75 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
     return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
   });
   expect(importedTracks).toEqual(['Confirmed Song']);
+  expect(pageErrors).toEqual([]);
+});
+
+
+test('artist import aborts instead of silently omitting failed Genius pages', async ({ page }) => {
+  await page.route('**/api/spotify/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+  await page.route('**/api/tidal/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+
+  const pageErrors = await preparePage(page);
+  await page.route('https://proxy.cors.dev/**', route => route.abort());
+  await page.route('https://api.cors.lol/**', route => route.abort());
+  await page.route('https://api.allorigins.win/**', route => route.abort());
+
+  await page.route('**/api/genius/search?*', async route => {
+    const requestUrl = new URL(route.request().url());
+    const path = requestUrl.searchParams.get('path') || '';
+    if (path.startsWith('/search/artist')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [{ hits: [{ result: {
+          id: 98765, name: 'DiscoWheel Test Artist', image_url: '', is_verified: true
+        } }]}] } })
+      });
+    }
+    if (path.startsWith('/search/multi')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+    }
+    if (path.startsWith('/artists/98765/songs')) {
+      const pageNumber = Number(new URLSearchParams(path.split('?')[1] || '').get('page') || '1');
+      if (pageNumber > 1) {
+        return route.fulfill({
+          status: 403, contentType: 'application/json',
+          body: JSON.stringify({ error: 'Genius page unavailable' })
+        });
+      }
+      const songs = Array.from({ length: 50 }, (_, index) => ({
+        id: index + 1,
+        title: 'Genius Song ' + (index + 1),
+        title_with_featured: 'Genius Song ' + (index + 1),
+        primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+        artist_names: 'DiscoWheel Test Artist',
+        url: 'https://genius.com/test-' + (index + 1) + '-lyrics'
+      }));
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { songs } })
+      });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ response: { songs: [] } })
+    });
+  });
+
+  await page.locator('#search-input').fill('DiscoWheel Test Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect.poll(async () => page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).length;
+  }), { timeout: 5000 }).toBe(0);
   expect(pageErrors).toEqual([]);
 });
