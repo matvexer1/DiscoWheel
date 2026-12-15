@@ -1,4 +1,6 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 
 async function addManualTrack(page, artist, title) {
   await page.locator('#tab-track').click();
@@ -344,6 +346,174 @@ test('artist catalog verification uses Apple ID lookup and accepts credited coll
   expect(appleCollectionLookupIds).toContain('111,222');
   expect(pageErrors).toEqual([]);
 });
+
+test('artist catalog verification falls back to artist-term songs when Apple has no exact artist profile', async ({ page }) => {
+  await page.route('**/api/spotify/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+  await page.route('**/api/tidal/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+
+  const pageErrors = await preparePage(page);
+
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const url = new URL(route.request().url());
+    const callback = url.searchParams.get('callback');
+    const entity = url.searchParams.get('entity');
+    const results = entity === 'musicArtist' ? [] : [
+      { wrapperType: 'track', kind: 'song', trackId: 701, trackName: 'Artist Term Verified One', artistName: 'Catalog Fallback Artist', trackTimeMillis: 184000 },
+      { wrapperType: 'track', kind: 'song', trackId: 702, trackName: 'Artist Term Verified Two', artistName: 'Catalog Fallback Artist', trackTimeMillis: 201000 }
+    ];
+    return route.fulfill({
+      status: 200, contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.route('**/api/genius/search?*', route => {
+    const url = new URL(route.request().url());
+    const requestPath = url.searchParams.get('path') || '';
+    if (requestPath.startsWith('/search/artist')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [{ hits: [{ result: {
+          id: 55667, name: 'Catalog Fallback Artist', image_url: '', is_verified: true
+        } }]}] } })
+      });
+    }
+    if (requestPath.startsWith('/search/multi')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+    }
+    if (requestPath.startsWith('/artists/55667/songs')) {
+      const pageNumber = Number(new URLSearchParams(requestPath.split('?')[1] || '').get('page') || '1');
+      const songs = pageNumber === 1 ? [
+        { id: 701, title: 'Artist Term Verified One', title_with_featured: 'Artist Term Verified One', primary_artist: { id: 55667, name: 'Catalog Fallback Artist' }, artist_names: 'Catalog Fallback Artist', url: 'https://genius.com/test-one-lyrics' },
+        { id: 702, title: 'Artist Term Verified Two', title_with_featured: 'Artist Term Verified Two', primary_artist: { id: 55667, name: 'Catalog Fallback Artist' }, artist_names: 'Catalog Fallback Artist', url: 'https://genius.com/test-two-lyrics' }
+      ] : [];
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { songs } })
+      });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ response: { sections: [] } })
+    });
+  });
+
+  await page.locator('#search-input').fill('Catalog Fallback Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('Catalog Fallback Artist');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect(page.locator('#total-active-badge')).toContainText('2 трек', { timeout: 10000 });
+  await expect(page.locator('#error-banner')).toBeHidden();
+  const imported = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
+  });
+  expect(imported).toEqual(['Artist Term Verified One', 'Artist Term Verified Two']);
+  expect(pageErrors).toEqual([]);
+});
+
+
+test('Apple artist lookup matches Cyrillic Genius names to Latin Apple artist names', async ({ page }) => {
+  await page.route('**/api/spotify/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+  await page.route('**/api/tidal/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+
+  const pageErrors = await preparePage(page);
+
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const url = new URL(route.request().url());
+    const callback = url.searchParams.get('callback');
+    const term = url.searchParams.get('term') || '';
+    const entity = url.searchParams.get('entity');
+    const results = entity === 'musicArtist' && term === 'Slava KPSS'
+      ? [{ artistId: 1156448492, artistName: 'Slava KPSS' }]
+      : [];
+    return route.fulfill({
+      status: 200, contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.route('https://itunes.apple.com/lookup?**', route => {
+    const url = new URL(route.request().url());
+    const callback = url.searchParams.get('callback');
+    const isAlbumLookup = url.searchParams.get('entity') === 'album';
+    const results = isAlbumLookup
+      ? [
+          { wrapperType: 'artist', artistId: 1156448492, artistName: 'Slava KPSS' },
+          { wrapperType: 'collection', collectionId: 811, collectionName: 'Verified Test Release', artistName: 'Slava KPSS' }
+        ]
+      : [
+          { wrapperType: 'collection', collectionId: 811, collectionName: 'Verified Test Release', artistName: 'Slava KPSS' },
+          { wrapperType: 'track', kind: 'song', trackId: 812, collectionId: 811, trackName: 'Verified Slava Track', artistName: 'Slava KPSS', trackTimeMillis: 192000 }
+        ];
+    return route.fulfill({
+      status: 200, contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.evaluate(async () => {
+    await addArtistDiscographyByAppleId(null, 'Слава КПСС', true);
+  });
+  await expect(page.locator('#total-active-badge')).toContainText('1 трек', { timeout: 10000 });
+  const result = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    const block = (state.blocks || []).find(item => item.type === 'artist');
+    return {
+      name: block && block.name,
+      trackNames: block ? block.tracks.map(track => track.displayTitle) : []
+    };
+  });
+  expect(result.name).toBe('Слава КПСС');
+  expect(result.trackNames).toEqual(['Verified Slava Track']);
+  expect(pageErrors).toEqual([]);
+});
+
+
+test('Genius worker proxy allows pages 4 through 20 and rejects page 21', async () => {
+  const workerSource = await fs.readFile(path.join(__dirname, '..', 'worker.js'), 'utf8');
+  const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(workerSource).toString('base64');
+  const workerModule = await import(moduleUrl);
+  const originalFetch = global.fetch;
+  const requestedUrls = [];
+
+  global.fetch = async input => {
+    requestedUrls.push(String(input));
+    return new Response(JSON.stringify({ response: { songs: [] } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+
+  try {
+    const pageFourUrl = new URL('https://discowheel.test/api/genius/search');
+    pageFourUrl.searchParams.set('path', '/artists/98765/songs?sort=popularity&per_page=50&page=4');
+    const pageFourResponse = await workerModule.default.fetch(new Request(pageFourUrl), {});
+    expect(pageFourResponse.status).toBe(200);
+    expect(requestedUrls[0]).toContain('page=4');
+
+    const pageTwentyOneUrl = new URL('https://discowheel.test/api/genius/search');
+    pageTwentyOneUrl.searchParams.set('path', '/artists/98765/songs?sort=popularity&per_page=50&page=21');
+    const pageTwentyOneResponse = await workerModule.default.fetch(new Request(pageTwentyOneUrl), {});
+    expect(pageTwentyOneResponse.status).toBe(400);
+    expect(requestedUrls).toHaveLength(1);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 
 test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet tracks', async ({ page }) => {
   // The app checks catalog availability during initial page load, so register this
