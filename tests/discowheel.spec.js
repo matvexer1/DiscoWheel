@@ -997,7 +997,7 @@ test('saved wheels can be reopened and JSON can be exported and imported', async
   await addManualTrack(page, 'Saved Artist', 'Saved Track');
   await page.locator('#saved-wheel-name').fill('Моё тестовое колесо');
   await page.locator('#save-wheel-btn').click();
-  await expect(page.locator('#saved-wheel-select option')).toContainText('Моё тестовое колесо');
+  await expect(page.locator('#saved-wheel-select option').nth(1)).toHaveText('Моё тестовое колесо');
 
   await page.locator('#clear-all-btn').click();
   await page.locator('#load-wheel-btn').click();
