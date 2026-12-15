@@ -715,6 +715,7 @@
             </button>
           </div>
 
+          <button id="download-bracket-png" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#1db954] text-black text-[11px] font-extrabold">Скачать PNG</button>
           <button id="close-bracket-modal" type="button" class="w-8 h-8 rounded-full bg-[#1e2430] hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition" title="Закрыть (Esc)">
             ✕
           </button>
@@ -816,7 +817,7 @@
       <div class="dw-hero-meta">
         <div class="dw-hero-stat"><strong id="dw-hero-track-count">0</strong><span>ТРЕКОВ В ПУЛЕ</span></div>
         <span class="dw-hero-divider"></span>
-        <div class="dw-hero-stat"><strong>04</strong><span>ИГРОВЫХ РЕЖИМА</span></div>
+        <div class="dw-hero-stat"><strong>03</strong><span>ИГРОВЫХ РЕЖИМА</span></div>
       </div>
     </div>
     <div class="dw-hero-art" aria-hidden="true">
@@ -892,11 +893,29 @@
         </div>
 
         <!-- Опция для вкладки Артист -->
-        <div id="artist-options-row" class="pt-2 border-t border-[#293142]/70">
+        <div id="artist-options-row" class="pt-2 border-t border-[#293142]/70 space-y-2.5">
           <label class="inline-flex items-start gap-2.5 cursor-pointer text-xs text-slate-300 select-none">
             <input type="checkbox" id="include-feats-checkbox" class="mt-0.5 rounded accent-[#ffff64]" checked>
             <span>Включать совместные треки / фиты</span>
           </label>
+          <details class="rounded-xl border border-[#293142] bg-[#0d0f14]/70 p-2.5">
+            <summary class="cursor-pointer text-[11px] font-bold text-slate-300">Фильтры импорта</summary>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-2 pt-2.5 text-[11px] text-slate-400">
+              <label class="flex items-center gap-2"><input id="filter-remixes" type="checkbox" class="rounded accent-[#ffff64]"> Без ремиксов</label>
+              <label class="flex items-center gap-2"><input id="filter-live" type="checkbox" class="rounded accent-[#ffff64]"> Без live</label>
+              <label class="flex items-center gap-2"><input id="filter-instrumentals" type="checkbox" class="rounded accent-[#ffff64]"> Без инструменталов</label>
+              <label class="flex items-center gap-2"><input id="filter-skits" type="checkbox" class="rounded accent-[#ffff64]"> Без скитов и интерлюдий</label>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-2.5">
+              <label class="text-[10px] text-slate-500">Год от
+                <input id="import-year-from" type="number" min="1900" max="2100" inputmode="numeric" placeholder="Например, 2018" class="mt-1 w-full bg-[#1e2430] text-white text-xs rounded-lg px-2.5 py-2 border border-[#293142]">
+              </label>
+              <label class="text-[10px] text-slate-500">Год до
+                <input id="import-year-to" type="number" min="1900" max="2100" inputmode="numeric" placeholder="Например, 2026" class="mt-1 w-full bg-[#1e2430] text-white text-xs rounded-lg px-2.5 py-2 border border-[#293142]">
+              </label>
+            </div>
+            <p class="pt-2 text-[10px] leading-relaxed text-slate-500">Действуют только на новые импорты. Треки без известного года не попадут в заданный диапазон.</p>
+          </details>
         </div>
 
         <!-- Опция и инлайн-форма для вкладки Трек (+ Массовая вставка списком) -->
@@ -1022,11 +1041,36 @@
         </div>
       </div>
 
+      <!-- Сохранённые колёса и перенос между устройствами -->
+      <div id="saved-wheels-panel" class="bg-[#161a23] border border-[#293142] rounded-2xl p-3.5 shadow-xl space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-extrabold text-white">Мои колёса</h2>
+          <span class="text-[10px] text-slate-500">сохраняются на этом устройстве</span>
+        </div>
+        <div class="flex gap-2">
+          <input id="saved-wheel-name" type="text" maxlength="60" placeholder="Название нового колеса" class="min-w-0 flex-1 bg-[#0d0f14] text-white text-xs rounded-xl px-3 py-2 border border-[#293142]">
+          <button id="save-wheel-btn" type="button" class="px-3 py-2 rounded-xl bg-[#ffff64] text-black text-xs font-extrabold">Сохранить</button>
+        </div>
+        <div class="flex gap-2">
+          <select id="saved-wheel-select" class="min-w-0 flex-1 bg-[#0d0f14] text-white text-xs rounded-xl px-3 py-2 border border-[#293142]">
+            <option value="">Нет сохранённых колёс</option>
+          </select>
+          <button id="load-wheel-btn" type="button" class="px-3 py-2 rounded-xl bg-[#1e2430] border border-[#293142] text-white text-xs font-bold">Открыть</button>
+          <button id="delete-wheel-btn" type="button" class="px-3 py-2 rounded-xl bg-[#1e2430] border border-[#293142] text-rose-300 text-xs font-bold" title="Удалить сохранение">✕</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="export-wheel-json-btn" type="button" class="flex-1 px-3 py-2 rounded-xl bg-[#1e2430] border border-[#293142] text-slate-200 text-[11px] font-bold">Экспорт JSON</button>
+          <button id="import-wheel-json-btn" type="button" class="flex-1 px-3 py-2 rounded-xl bg-[#1e2430] border border-[#293142] text-slate-200 text-[11px] font-bold">Импорт JSON</button>
+          <input id="wheel-json-file" type="file" accept=".json,application/json" class="hidden">
+        </div>
+      </div>
+
       <!-- 2. МИКСЕР БЛОКОВ «НА КОЛЕСЕ» -->
       <div class="bg-[#161a23] border border-[#293142] rounded-2xl p-4 shadow-xl space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <h2 class="text-sm font-extrabold text-white">На колесе</h2>
+            <span class="hidden sm:inline text-[10px] text-slate-500">Можно смешивать артистов и менять их вес</span>
             <span id="total-active-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#1db954]/15 text-[#1db954] border border-[#1db954]/30">
               0 треков
             </span>
@@ -1402,7 +1446,9 @@
     // 1. КОНСТАНТЫ И СОСТОЯНИЕ ПРИЛОЖЕНИЯ
     // =========================================================================
     const STORAGE_KEY = 'discowheel_state_v4';
+    const SAVED_WHEELS_KEY = 'discowheel_saved_wheels_v1';
     const SINGLES_BLOCK_UID = 'block_single_tracks_pool';
+    const MAX_SAVED_WHEELS = 20;
 
     const BLOCK_PALETTE = [
       '#ffff64', '#1db954', '#38bdf8', '#a855f7', '#fb7185',
@@ -1435,8 +1481,18 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       confettiEnabled: true,
       soundEnabled: true,
       history: [],
+      importFilters: {
+        excludeRemixes: false,
+        excludeLive: false,
+        excludeInstrumentals: false,
+        excludeSkits: false,
+        yearFrom: '',
+        yearTo: '',
+      },
     };
 
+    let savedWheels = [];
+    let activeSavedWheelId = '';
     let activeSearchTab = 'artist';
     let currentSearchResults = [];
     let lastFailedAction = null;
@@ -1877,12 +1933,280 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
               })) : [],
             })) : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
+            importFilters: normalizeImportFilters(parsed.importFilters || appState.importFilters),
             battleRosterIds: Array.isArray(parsed.battleRosterIds) ? parsed.battleRosterIds : [],
             battleEliminatedOrder: Array.isArray(parsed.battleEliminatedOrder) ? parsed.battleEliminatedOrder : [],
           };
           if (appState.gameMode === 'quiz') appState.gameMode = 'normal';
         }
       } catch (e) {}
+    }
+
+    function getWheelSnapshot() {
+      return JSON.parse(JSON.stringify({
+        blocks: appState.blocks,
+        sliceLimit: appState.sliceLimit,
+        equalBlockChances: appState.equalBlockChances,
+        gameMode: appState.gameMode,
+        spinSpeed: appState.spinSpeed,
+        battleTargetSize: appState.battleTargetSize,
+        battleRosterIds: appState.battleRosterIds,
+        battleEliminatedOrder: appState.battleEliminatedOrder,
+        history: appState.history,
+        importFilters: appState.importFilters,
+        confettiEnabled: appState.confettiEnabled,
+        soundEnabled: appState.soundEnabled,
+      }));
+    }
+
+    function sanitizeWheelState(raw) {
+      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.blocks)) {
+        throw new Error('В файле нет корректного списка блоков колеса.');
+      }
+      if (raw.blocks.length > 50) throw new Error('В колесе слишком много блоков (максимум 50).');
+      const safeText = (value, max = 240) => String(value ?? '').replace(/[\\u0000-\\u001f]/g, '').slice(0, max);
+      const safeUrl = (value) => {
+        const text = String(value || '');
+        return text.startsWith('https://') ? text.slice(0, 2000) : '';
+      };
+      const blocks = raw.blocks.map((block, blockIndex) => {
+        if (!block || typeof block !== 'object' || !Array.isArray(block.tracks)) return null;
+        const type = ['artist', 'album', 'singles'].includes(block.type) ? block.type : 'singles';
+        const color = /^#[0-9a-f]{6}$/i.test(String(block.color || '')) ? String(block.color) : '#ffff64';
+        const tracks = block.tracks.slice(0, 2500).map((track) => {
+          if (!track || typeof track !== 'object') return null;
+          const displayTitle = safeText(track.displayTitle || track.cleanTitle, 240);
+          if (!displayTitle) return null;
+          return {
+            uid: safeText(track.uid, 100) || uid('trk'),
+            displayTitle,
+            cleanTitle: safeText(track.cleanTitle || displayTitle, 240),
+            fullArtists: safeText(track.fullArtists || 'Неизвестный артист', 300),
+            primaryArtist: safeText(track.primaryArtist || '', 240),
+            albumTitle: safeText(track.albumTitle || '', 240),
+            releaseYear: safeText(track.releaseYear || '', 8),
+            isFeat: track.isFeat === true,
+            coverUrl: safeUrl(track.coverUrl),
+            geniusUrl: safeUrl(track.geniusUrl),
+            previewUrl: safeUrl(track.previewUrl),
+            enabled: track.enabled !== false,
+            excluded: track.excluded === true,
+          };
+        }).filter(Boolean);
+        if (!tracks.length) return null;
+        const weight = Number(block.weight);
+        return {
+          uid: safeText(block.uid, 100) || uid('blk'),
+          type,
+          sourceId: block.sourceId == null ? null : safeText(block.sourceId, 120),
+          name: safeText(block.name || ('Блок ' + (blockIndex + 1)), 120),
+          color,
+          weight: [1, 2, 3, 5].includes(weight) ? weight : 1,
+          includeFeats: block.includeFeats !== false,
+          tracks,
+        };
+      }).filter(Boolean);
+      return {
+        blocks,
+        sliceLimit: Math.max(2, Math.min(250, Math.round(Number(raw.sliceLimit) || 28))),
+        equalBlockChances: raw.equalBlockChances === true,
+        gameMode: ['normal', 'elimination', 'duel'].includes(raw.gameMode) ? raw.gameMode : 'normal',
+        spinSpeed: ['turbo', 'normal', 'suspense'].includes(raw.spinSpeed) ? raw.spinSpeed : 'normal',
+        battleTargetSize: Math.max(2, Math.min(250, Math.round(Number(raw.battleTargetSize) || 16))),
+        battleRosterIds: Array.isArray(raw.battleRosterIds) ? raw.battleRosterIds.map(v => safeText(v, 100)).filter(Boolean).slice(0, 5000) : [],
+        battleEliminatedOrder: Array.isArray(raw.battleEliminatedOrder) ? raw.battleEliminatedOrder.slice(0, 5000).map(item => ({
+          uid: safeText(item?.uid, 100),
+          blockUid: safeText(item?.blockUid, 100),
+          displayTitle: safeText(item?.displayTitle, 240),
+          cleanTitle: safeText(item?.cleanTitle, 240),
+          fullArtists: safeText(item?.fullArtists, 300),
+          albumTitle: safeText(item?.albumTitle, 240),
+          releaseYear: safeText(item?.releaseYear, 8),
+          coverUrl: safeUrl(item?.coverUrl),
+          color: /^#[0-9a-f]{6}$/i.test(String(item?.color || '')) ? String(item.color) : '#ffff64',
+          place: Math.max(1, Math.min(250, Math.round(Number(item?.place) || 1))),
+          stage: safeText(item?.stage || 'Выбыл', 80),
+        })).filter(item => item.uid) : [],
+        history: Array.isArray(raw.history) ? raw.history.slice(0, 50).map(item => ({
+          uid: safeText(item?.uid, 100) || uid('hist'),
+          title: safeText(item?.title, 240),
+          artists: safeText(item?.artists, 300),
+          coverUrl: safeUrl(item?.coverUrl),
+          color: /^#[0-9a-f]{6}$/i.test(String(item?.color || '')) ? String(item.color) : '#ffff64',
+          tag: safeText(item?.tag || '', 80),
+          time: safeText(item?.time || '', 30),
+        })).filter(item => item.title) : [],
+        importFilters: normalizeImportFilters(raw.importFilters || {}),
+        confettiEnabled: raw.confettiEnabled !== false,
+        soundEnabled: raw.soundEnabled !== false,
+      };
+    }
+
+    function applyWheelState(rawState) {
+      const safeState = sanitizeWheelState(rawState);
+      appState = { ...appState, ...safeState };
+      saveAppState();
+      syncImportFilterControls();
+      buildWheelSlices();
+      refreshAllUI();
+    }
+
+    function loadSavedWheels() {
+      try {
+        const raw = localStorage.getItem(SAVED_WHEELS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        savedWheels = Array.isArray(parsed) ? parsed.slice(0, MAX_SAVED_WHEELS).filter(item =>
+          item && typeof item.id === 'string' && typeof item.name === 'string' && item.state
+        ) : [];
+      } catch (_) {
+        savedWheels = [];
+      }
+      renderSavedWheelControls();
+    }
+
+    function persistSavedWheels() {
+      try {
+        localStorage.setItem(SAVED_WHEELS_KEY, JSON.stringify(savedWheels));
+        return true;
+      } catch (_) {
+        showToast('Не удалось сохранить: в памяти браузера закончилось место.', true);
+        return false;
+      }
+    }
+
+    function renderSavedWheelControls() {
+      const select = document.getElementById('saved-wheel-select');
+      if (!select) return;
+      select.innerHTML = savedWheels.length
+        ? '<option value="">Выбери сохранённое колесо</option>' + savedWheels.map(item =>
+            '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.name) + '</option>'
+          ).join('')
+        : '<option value="">Нет сохранённых колёс</option>';
+      if (activeSavedWheelId && savedWheels.some(item => item.id === activeSavedWheelId)) {
+        select.value = activeSavedWheelId;
+      } else {
+        activeSavedWheelId = '';
+      }
+      document.getElementById('load-wheel-btn').disabled = !savedWheels.length;
+      document.getElementById('delete-wheel-btn').disabled = !savedWheels.length;
+    }
+
+    function saveCurrentWheelSnapshot() {
+      if (!appState.blocks.length) {
+        showToast('Сначала добавь треки на колесо.', true);
+        return;
+      }
+      const input = document.getElementById('saved-wheel-name');
+      const name = input.value.trim().slice(0, 60);
+      if (!name) {
+        input.focus();
+        showToast('Введи название сохранённого колеса.', true);
+        return;
+      }
+      let target = savedWheels.find(item => item.id === activeSavedWheelId);
+      if (!target && savedWheels.length >= MAX_SAVED_WHEELS) {
+        showToast('Можно хранить не больше ' + MAX_SAVED_WHEELS + ' колёс. Удали одно старое.', true);
+        return;
+      }
+      const state = getWheelSnapshot();
+      if (JSON.stringify(state).length > 1800000) {
+        showToast('Колесо слишком большое для локального сохранения.', true);
+        return;
+      }
+      if (target) {
+        target.name = name;
+        target.state = state;
+        target.updatedAt = new Date().toISOString();
+      } else {
+        target = { id: uid('saved'), name, state, updatedAt: new Date().toISOString() };
+        savedWheels.unshift(target);
+      }
+      if (!persistSavedWheels()) return;
+      activeSavedWheelId = target.id;
+      renderSavedWheelControls();
+      showToast('Колесо «' + name + '» сохранено.');
+    }
+
+    function openSavedWheel() {
+      const id = document.getElementById('saved-wheel-select').value;
+      const saved = savedWheels.find(item => item.id === id);
+      if (!saved) {
+        showToast('Выбери колесо из списка.', true);
+        return;
+      }
+      try {
+        applyWheelState(saved.state);
+        activeSavedWheelId = saved.id;
+        document.getElementById('saved-wheel-name').value = saved.name;
+        renderSavedWheelControls();
+        showToast('Открыто колесо «' + saved.name + '».');
+      } catch (error) {
+        showToast(error.message || 'Не удалось открыть сохранение.', true);
+      }
+    }
+
+    function deleteSavedWheel() {
+      const id = document.getElementById('saved-wheel-select').value || activeSavedWheelId;
+      const item = savedWheels.find(saved => saved.id === id);
+      if (!item) {
+        showToast('Выбери колесо, которое нужно удалить.', true);
+        return;
+      }
+      savedWheels = savedWheels.filter(saved => saved.id !== id);
+      if (activeSavedWheelId === id) activeSavedWheelId = '';
+      persistSavedWheels();
+      renderSavedWheelControls();
+      document.getElementById('saved-wheel-name').value = '';
+      showToast('Сохранение «' + item.name + '» удалено.');
+    }
+
+    function downloadJsonFile(filename, content) {
+      const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function exportWheelJson() {
+      if (!appState.blocks.length) {
+        showToast('Сначала добавь треки на колесо.', true);
+        return;
+      }
+      const payload = {
+        format: 'discowheel',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        state: getWheelSnapshot(),
+      };
+      const fileName = 'discowheel-' + new Date().toISOString().slice(0, 10) + '.json';
+      downloadJsonFile(fileName, JSON.stringify(payload, null, 2));
+      showToast('JSON-файл колеса подготовлен.');
+    }
+
+    async function importWheelJsonFile(file) {
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('Файл слишком большой. Максимальный размер — 5 МБ.', true);
+        return;
+      }
+      try {
+        const payload = JSON.parse(await file.text());
+        if (!payload || payload.format !== 'discowheel' || payload.version !== 1) {
+          throw new Error('Это не файл экспорта DiscoWheel версии 1.');
+        }
+        applyWheelState(payload.state);
+        activeSavedWheelId = '';
+        renderSavedWheelControls();
+        document.getElementById('saved-wheel-name').value = '';
+        showToast('Колесо импортировано из JSON.');
+      } catch (error) {
+        showToast(error.message || 'Не удалось прочитать JSON-файл.', true);
+      }
     }
 
     function encodeWheelToHash() {
@@ -2117,6 +2441,71 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       // Short catalogue entries are treated as snippets for this import-cleaning use case.
       if (!Number.isFinite(durationMs) || durationMs < 60000) return false;
       return true;
+    }
+
+    function normalizeImportFilters(value = {}) {
+      const year = (input) => {
+        const n = Number(input);
+        return Number.isInteger(n) && n >= 1900 && n <= 2100 ? String(n) : '';
+      };
+      return {
+        excludeRemixes: value.excludeRemixes === true,
+        excludeLive: value.excludeLive === true,
+        excludeInstrumentals: value.excludeInstrumentals === true,
+        excludeSkits: value.excludeSkits === true,
+        yearFrom: year(value.yearFrom),
+        yearTo: year(value.yearTo),
+      };
+    }
+
+    function applyImportFilters(tracks) {
+      const filters = normalizeImportFilters(appState.importFilters || {});
+      const from = filters.yearFrom ? Number(filters.yearFrom) : null;
+      const to = filters.yearTo ? Number(filters.yearTo) : null;
+      return (Array.isArray(tracks) ? tracks : []).filter((track) => {
+        const text = normalizeCatalogText([
+          track.displayTitle, track.cleanTitle, track.albumTitle
+        ].filter(Boolean).join(' '));
+        if (filters.excludeRemixes && /(remix|rework|ремикс)/i.test(text)) return false;
+        if (filters.excludeLive && /(live|concert|жив(ой|ое|ая|ые)?|концерт)/i.test(text)) return false;
+        if (filters.excludeInstrumentals && /(instrumental|inst version|инструментал|минус)/i.test(text)) return false;
+        if (filters.excludeSkits && /(skit|interlude|intro|outro|скит|интерлюд|интро|аутро)/i.test(text)) return false;
+        if (from !== null || to !== null) {
+          const year = Number.parseInt(String(track.releaseYear || '').slice(0, 4), 10) || 0;
+          if (!year || (from !== null && year < from) || (to !== null && year > to)) return false;
+        }
+        return true;
+      });
+    }
+
+    function syncImportFilterControls() {
+      const filters = normalizeImportFilters(appState.importFilters || {});
+      appState.importFilters = filters;
+      document.getElementById('filter-remixes').checked = filters.excludeRemixes;
+      document.getElementById('filter-live').checked = filters.excludeLive;
+      document.getElementById('filter-instrumentals').checked = filters.excludeInstrumentals;
+      document.getElementById('filter-skits').checked = filters.excludeSkits;
+      document.getElementById('import-year-from').value = filters.yearFrom;
+      document.getElementById('import-year-to').value = filters.yearTo;
+    }
+
+    function updateImportFiltersFromControls() {
+      appState.importFilters = normalizeImportFilters({
+        excludeRemixes: document.getElementById('filter-remixes').checked,
+        excludeLive: document.getElementById('filter-live').checked,
+        excludeInstrumentals: document.getElementById('filter-instrumentals').checked,
+        excludeSkits: document.getElementById('filter-skits').checked,
+        yearFrom: document.getElementById('import-year-from').value,
+        yearTo: document.getElementById('import-year-to').value,
+      });
+      const { yearFrom, yearTo } = appState.importFilters;
+      if (yearFrom && yearTo && Number(yearFrom) > Number(yearTo)) {
+        appState.importFilters.yearFrom = yearTo;
+        appState.importFilters.yearTo = yearFrom;
+        syncImportFilterControls();
+        showToast('Годы поменяны местами: начало диапазона не может быть позже конца.', true);
+      }
+      saveAppState();
     }
 
     function getAppleStorefronts() {
@@ -2964,6 +3353,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           }
         }
 
+        const beforeImportFilters = tracks.length;
+        tracks.splice(0, tracks.length, ...applyImportFilters(tracks));
+        if (tracks.length < beforeImportFilters) {
+          showToast('Фильтры импорта убрали ' + (beforeImportFilters - tracks.length) + ' трек(ов).');
+        }
         hideStatusBar();
 
         if (!tracks.length) {
@@ -3068,8 +3462,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           });
         }
 
+        const beforeImportFilters = tracks.length;
+        tracks.splice(0, tracks.length, ...applyImportFilters(tracks));
+        if (tracks.length < beforeImportFilters) {
+          showToast('Фильтры импорта убрали ' + (beforeImportFilters - tracks.length) + ' трек(ов).');
+        }
         if (!tracks.length) {
-          throw new Error('В каталоге Apple Music не осталось подходящих полноформатных треков этого артиста.');
+          throw new Error('После применения фильтров в каталоге не осталось подходящих треков.');
         }
 
         hideStatusBar();
@@ -3147,6 +3546,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           }
         }
 
+        const beforeImportFilters = tracks.length;
+        tracks.splice(0, tracks.length, ...applyImportFilters(tracks));
+        if (tracks.length < beforeImportFilters) {
+          showToast('Фильтры импорта убрали ' + (beforeImportFilters - tracks.length) + ' трек(ов).');
+        }
         hideStatusBar();
 
         if (!tracks.length) {
@@ -3195,6 +3599,14 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           showToast(`Трек не добавлен: проверка каталогов не завершилась. ${error.message}`, true);
           return;
         }
+      }
+      if (trackData.geniusUrl) {
+        const filtered = applyImportFilters([trackData]);
+        if (!filtered.length) {
+          showToast('Трек исключён фильтрами импорта.', true);
+          return;
+        }
+        trackData = filtered[0];
       }
       let pool = appState.blocks.find(b => b.uid === SINGLES_BLOCK_UID);
       if (!pool) {
@@ -3917,6 +4329,103 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         elimMap,
         total: rosterTracks.length,
       };
+    }
+
+    function downloadTournamentRankingImage() {
+      const { survivors, eliminatedOrdered, total } = buildBattleStandingsData();
+      if (!total) {
+        showToast('Пока нет участников турнира.', true);
+        return;
+      }
+      const rows = [
+        ...survivors.map(track => ({
+          place: survivors.length === 1 ? 1 : null,
+          status: survivors.length === 1 ? 'ЧЕМПИОН' : 'В ИГРЕ',
+          title: track.cleanTitle || track.displayTitle,
+          artist: track.fullArtists,
+          color: track.color || '#ffff64',
+        })),
+        ...eliminatedOrdered.map(item => ({
+          place: item.place,
+          status: item.stage || 'Выбыл',
+          title: item.cleanTitle || item.displayTitle,
+          artist: item.fullArtists,
+          color: item.color || '#ffff64',
+        })),
+      ];
+      const width = 1080;
+      const rowHeight = rows.length > 120 ? 38 : 54;
+      const height = Math.min(12000, 220 + rows.length * rowHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        showToast('Не удалось создать изображение на этом устройстве.', true);
+        return;
+      }
+      const gradient = ctx.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, '#17182a');
+      gradient.addColorStop(1, '#090a0f');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#d8f56a';
+      ctx.fillRect(56, 48, 7, 86);
+      ctx.fillStyle = '#f7f7fb';
+      ctx.font = '900 44px Inter, Arial, sans-serif';
+      ctx.fillText('DISCOWHEEL', 88, 82);
+      ctx.font = '800 30px Inter, Arial, sans-serif';
+      ctx.fillText('ИТОГИ ТУРНИРА', 88, 126);
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '500 18px Inter, Arial, sans-serif';
+      ctx.fillText(total + ' участников • ' + new Date().toLocaleDateString('ru-RU'), 88, 166);
+
+      const truncate = (value, maxWidth, font) => {
+        let label = String(value || '');
+        ctx.font = font;
+        if (ctx.measureText(label).width <= maxWidth) return label;
+        while (label.length > 1 && ctx.measureText(label + '…').width > maxWidth) label = label.slice(0, -1);
+        return label + '…';
+      };
+      rows.forEach((row, index) => {
+        const y = 198 + index * rowHeight;
+        if (y + rowHeight > height - 20) return;
+        ctx.fillStyle = index === 0 && row.status === 'ЧЕМПИОН' ? 'rgba(216,245,106,.13)' : 'rgba(255,255,255,.045)';
+        ctx.beginPath();
+        ctx.roundRect(56, y, width - 112, rowHeight - 7, 12);
+        ctx.fill();
+        ctx.fillStyle = row.color;
+        ctx.fillRect(56, y + 8, 5, rowHeight - 23);
+        ctx.fillStyle = row.status === 'ЧЕМПИОН' ? '#d8f56a' : '#f7f7fb';
+        ctx.font = '900 ' + (rowHeight > 40 ? 19 : 15) + 'px Inter, Arial, sans-serif';
+        ctx.fillText(row.place ? '#' + row.place : '…', 82, y + rowHeight * .62);
+        const titleFont = '800 ' + (rowHeight > 40 ? 19 : 15) + 'px Inter, Arial, sans-serif';
+        ctx.fillStyle = '#f7f7fb';
+        ctx.fillText(truncate(row.title, 650, titleFont), 160, y + rowHeight * .45);
+        const artistFont = '500 ' + (rowHeight > 40 ? 15 : 12) + 'px Inter, Arial, sans-serif';
+        ctx.fillStyle = '#a4a9b8';
+        ctx.fillText(truncate(row.artist, 650, artistFont), 160, y + rowHeight * .76);
+        ctx.fillStyle = row.status === 'ЧЕМПИОН' ? '#d8f56a' : '#a4a9b8';
+        ctx.font = '800 ' + (rowHeight > 40 ? 13 : 10) + 'px Inter, Arial, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(truncate(row.status, 145, ctx.font), width - 82, y + rowHeight * .62);
+        ctx.textAlign = 'left';
+      });
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          showToast('Браузер не смог подготовить PNG.', true);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'discowheel-tournament-' + new Date().toISOString().slice(0, 10) + '.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        showToast('Итоги турнира сохранены в PNG.');
+      }, 'image/png');
     }
 
     function renderBracketModalContent() {
@@ -5185,6 +5694,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     // =========================================================================
     async function initApp() {
       loadAppState();
+      syncImportFilterControls();
+      loadSavedWheels();
 
       // Duel modal controls are delegated in capture phase so they remain
       // interactive even if a later optional initialization step fails.
@@ -5321,6 +5832,12 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       document.getElementById('quiz-auto-reroll-cb').checked = appState.quizAutoReroll;
       document.getElementById('quiz-short-clip-cb').checked = appState.quizShortClip;
       document.getElementById('quiz-timer-select').value = String(appState.quizTimerSec || 0);
+
+      // Фильтры импорта сохраняются и применяются только к будущим загрузкам.
+      ['filter-remixes', 'filter-live', 'filter-instrumentals', 'filter-skits', 'import-year-from', 'import-year-to']
+        .forEach((id) => {
+          document.getElementById(id).addEventListener('change', updateImportFiltersFromControls);
+        });
 
       // Вкладки поиска
       function setSearchTab(tab) {
@@ -5812,6 +6329,26 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         renderEditorTracklist();
       });
 
+      // Сохранённые колёса, JSON и перенос данных
+      document.getElementById('save-wheel-btn').addEventListener('click', saveCurrentWheelSnapshot);
+      document.getElementById('saved-wheel-select').addEventListener('change', (event) => {
+        activeSavedWheelId = event.target.value || '';
+        const item = savedWheels.find(saved => saved.id === activeSavedWheelId);
+        document.getElementById('saved-wheel-name').value = item ? item.name : '';
+      });
+      document.getElementById('load-wheel-btn').addEventListener('click', openSavedWheel);
+      document.getElementById('delete-wheel-btn').addEventListener('click', deleteSavedWheel);
+      document.getElementById('export-wheel-json-btn').addEventListener('click', exportWheelJson);
+      document.getElementById('import-wheel-json-btn').addEventListener('click', () => {
+        document.getElementById('wheel-json-file').click();
+      });
+      document.getElementById('wheel-json-file').addEventListener('change', (event) => {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = '';
+        void importWheelJsonFile(file);
+      });
+      document.getElementById('download-bracket-png').addEventListener('click', downloadTournamentRankingImage);
+
       // Шапка и история
       document.getElementById('share-wheel-btn').addEventListener('click', shareCurrentWheel);
       document.getElementById('confetti-toggle').addEventListener('click', () => {
@@ -5870,6 +6407,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       // Проверяем ссылку #wheel=... или грузим локальное состояние
       await tryLoadSharedWheelFromHash();
+      renderSavedWheelControls();
       buildWheelSlices();
       refreshAllUI();
     }
