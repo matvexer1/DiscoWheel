@@ -651,3 +651,72 @@ test('artist import paginates beyond three Genius pages', async ({ page }) => {
   expect(importedCount).toBe(151);
   expect(pageErrors).toEqual([]);
 });
+
+
+test('artist search and import fall back to Apple Music when Genius is blocked', async ({ page }) => {
+  await page.route('**/api/spotify/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+  await page.route('**/api/tidal/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+
+  const pageErrors = await preparePage(page);
+  await page.route('https://proxy.cors.dev/**', route => route.abort());
+  await page.route('https://api.cors.lol/**', route => route.abort());
+  await page.route('https://api.allorigins.win/**', route => route.abort());
+
+  await page.route('**/api/genius/search?*', route => route.fulfill({
+    status: 403,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'Genius upstream forbidden' })
+  }));
+
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    const results = requestUrl.searchParams.get('entity') === 'musicArtist'
+      ? [{ artistId: 76543, artistName: 'DiscoWheel Test Artist' }]
+      : [];
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.route('https://itunes.apple.com/lookup?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    const isAlbumLookup = requestUrl.searchParams.get('entity') === 'album';
+    const results = isAlbumLookup
+      ? [
+          { wrapperType: 'artist', artistId: 76543, artistName: 'DiscoWheel Test Artist' },
+          { wrapperType: 'collection', collectionId: 333, collectionName: 'Fallback Album', artistName: 'DiscoWheel Test Artist' }
+        ]
+      : [
+          { wrapperType: 'collection', collectionId: 333, collectionName: 'Fallback Album', artistName: 'DiscoWheel Test Artist' },
+          { wrapperType: 'track', kind: 'song', trackId: 91, collectionId: 333, trackName: 'Apple Verified One', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 190000 },
+          { wrapperType: 'track', kind: 'song', trackId: 92, collectionId: 333, trackName: 'Apple Verified Two', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 210000 }
+        ];
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.locator('#search-input').fill('DiscoWheel Test Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
+  await expect(page.locator('#search-results-list')).toContainText('Apple Music');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect(page.locator('#total-active-badge')).toContainText('2 трек', { timeout: 10000 });
+  const importedTracks = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
+  });
+  expect(importedTracks).toEqual(['Apple Verified One', 'Apple Verified Two']);
+  expect(pageErrors).toEqual([]);
+});
