@@ -929,6 +929,9 @@ test('import filters remove live versions and enforce a release-year range', asy
   await page.locator('#spotify-filter-enabled').uncheck();
   await page.locator('#artist-options-row details summary').click();
   await page.locator('#filter-live').check();
+  await page.locator('#filter-remixes').check();
+  await page.locator('#filter-instrumentals').check();
+  await page.locator('#filter-skits').check();
   await page.locator('#import-year-from').fill('2020');
   await page.locator('#import-year-from').dispatchEvent('change');
 
@@ -953,7 +956,11 @@ test('import filters remove live versions and enforce a release-year range', asy
       const songs = [
         { id: 1, title: 'Allowed Track', title_with_featured: 'Allowed Track', release_date_components: { year: 2021 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/allowed-track-lyrics' },
         { id: 2, title: 'Live Version', title_with_featured: 'Live Version', release_date_components: { year: 2022 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/live-version-lyrics' },
-        { id: 3, title: 'Old Track', title_with_featured: 'Old Track', release_date_components: { year: 2018 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/old-track-lyrics' }
+        { id: 3, title: 'Old Track', title_with_featured: 'Old Track', release_date_components: { year: 2018 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/old-track-lyrics' },
+        { id: 4, title: 'Живое выступление', title_with_featured: 'Живое выступление', release_date_components: { year: 2021 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/live-show-lyrics' },
+        { id: 5, title: 'Ремикс трека', title_with_featured: 'Ремикс трека', release_date_components: { year: 2021 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/remix-lyrics' },
+        { id: 6, title: 'Instrumental Version', title_with_featured: 'Instrumental Version', release_date_components: { year: 2021 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/instrumental-lyrics' },
+        { id: 7, title: 'Intro Skit', title_with_featured: 'Intro Skit', release_date_components: { year: 2021 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/intro-skit-lyrics' }
       ];
       return route.fulfill({
         status: 200, contentType: 'application/json',
