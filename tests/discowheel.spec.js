@@ -1151,3 +1151,64 @@ test('track editor previews are available per track and require exact title plus
   expect(rejectedTrack.previewChecked).toBe(true);
   expect(pageErrors).toEqual([]);
 });
+
+test('preview search falls back from the device storefront to US and retries old negative cache', async ({ page }) => {
+  await page.emulateTimezone('Europe/Berlin');
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'language', { configurable: true, get: () => 'ru-RU' });
+    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['ru-RU'] });
+    const pausedState = new WeakMap();
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+      configurable: true,
+      get() { return pausedState.get(this) !== false; }
+    });
+    HTMLMediaElement.prototype.play = function () {
+      pausedState.set(this, false);
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function () {
+      pausedState.set(this, true);
+    };
+  });
+
+  const pageErrors = await preparePage(page);
+  const storefronts = [];
+  await page.route('https://itunes.apple.com/search?**', async route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    const country = requestUrl.searchParams.get('country');
+    storefronts.push(country);
+    const results = country === 'US' ? [{
+      trackName: 'Мы никогда не будем жить у моря',
+      artistName: 'BOOKER',
+      trackTimeMillis: 201000,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/booker-sea-preview.m4a'
+    }] : [];
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await addManualTrack(page, 'BOOKER', 'Мы никогда не будем жить у моря');
+  await page.locator('.open-editor-btn').first().click();
+
+  // Simulate an old cached "not found" result from the previous single-storefront implementation.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    const track = (state.blocks || []).flatMap(block => block.tracks || [])
+      .find(item => item.displayTitle === 'Мы никогда не будем жить у моря');
+    track.previewChecked = true;
+    delete track.previewCheckedAt;
+    localStorage.setItem('discowheel_state_v4', JSON.stringify(state));
+  });
+  await page.reload();
+  await page.locator('.open-editor-btn').first().click();
+
+  const playButton = page.locator('.editor-preview-btn').first();
+  await playButton.click();
+  await expect(page.locator('#editor-preview-audio')).toHaveAttribute('src', /booker-sea-preview\.m4a/);
+  expect(storefronts.slice(0, 2)).toEqual(['DE', 'US']);
+  expect(pageErrors).toEqual([]);
+});
