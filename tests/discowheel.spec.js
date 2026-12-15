@@ -188,3 +188,12 @@ test('Genius search displays results through the same-origin Worker endpoint', a
 
   expect(pageErrors).toEqual([]);
 });
+
+test('Genius Worker allows artist and album track endpoints but blocks unrelated routes', async ({ request }) => {
+  const artistSongs = await request.get('/api/genius/search?path=' + encodeURIComponent('/artists/123/songs?sort=popularity&per_page=50&page=1'));
+  expect(artistSongs.status()).not.toBe(400);
+  const albumTracks = await request.get('/api/genius/search?path=' + encodeURIComponent('/albums/456/tracks'));
+  expect(albumTracks.status()).not.toBe(400);
+  const unrelated = await request.get('/api/genius/search?path=' + encodeURIComponent('/users/123'));
+  expect(unrelated.status()).toBe(400);
+});
