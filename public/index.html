@@ -2178,23 +2178,53 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       );
       if (!artist) return null;
 
-      // ID-based lookup returns the artist's catalog songs rather than only
-      // the small, relevance-ranked subset from a text search.
-      const lookupUrl = new URL('https://itunes.apple.com/lookup');
-      lookupUrl.searchParams.set('id', String(artist.artistId));
-      lookupUrl.searchParams.set('country', country);
-      lookupUrl.searchParams.set('entity', 'song');
-      lookupUrl.searchParams.set('limit', '200');
+      // Artist -> albums -> album tracks. Looking up an artist with entity=song
+      // returns only a small artist-level song set, not the full discography.
+      const albumsUrl = new URL('https://itunes.apple.com/lookup');
+      albumsUrl.searchParams.set('id', String(artist.artistId));
+      albumsUrl.searchParams.set('country', country);
+      albumsUrl.searchParams.set('entity', 'album');
+      albumsUrl.searchParams.set('limit', '200');
 
-      const lookupData = await requestAppleCatalogJsonp(lookupUrl);
-      if (!Array.isArray(lookupData.results)) {
-        throw new Error('Apple Music/iTunes не вернул каталог треков артиста.');
+      const albumsData = await requestAppleCatalogJsonp(albumsUrl);
+      if (!Array.isArray(albumsData.results)) {
+        throw new Error('Apple Music/iTunes не вернул список альбомов артиста.');
       }
 
-      return lookupData.results.filter(item =>
-        item && item.trackName && item.artistName &&
-        (item.wrapperType === 'track' || item.kind === 'song')
-      );
+      const collectionIds = [...new Set(albumsData.results
+        .filter(item => item && item.wrapperType === 'collection' && item.collectionId)
+        .map(item => String(item.collectionId)))];
+      if (!collectionIds.length) return [];
+
+      const allTracks = [];
+      const batchSize = 5;
+      for (let i = 0; i < collectionIds.length; i += batchSize) {
+        const batch = collectionIds.slice(i, i + batchSize);
+        const tracksUrl = new URL('https://itunes.apple.com/lookup');
+        tracksUrl.searchParams.set('id', batch.join(','));
+        tracksUrl.searchParams.set('country', country);
+        tracksUrl.searchParams.set('entity', 'song');
+        tracksUrl.searchParams.set('limit', '200');
+
+        const tracksData = await requestAppleCatalogJsonp(tracksUrl);
+        if (!Array.isArray(tracksData.results)) {
+          throw new Error('Apple Music/iTunes не вернул песни одного из релизов артиста.');
+        }
+        allTracks.push(...tracksData.results.filter(item =>
+          item && item.trackName && item.artistName &&
+          (item.wrapperType === 'track' || item.kind === 'song')
+        ));
+      }
+
+      // Remove duplicate track IDs while preserving the original catalog order.
+      const seenTrackIds = new Set();
+      return allTracks.filter(item => {
+        const id = item.trackId ? String(item.trackId) : '';
+        if (!id) return true;
+        if (seenTrackIds.has(id)) return false;
+        seenTrackIds.add(id);
+        return true;
+      });
     }
 
     async function fetchAppleCatalogResults(tracks, searchContext = {}) {
@@ -2213,9 +2243,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const errors = [];
       let successfulStores = 0;
 
-      // Prefer Apple's ID-based artist lookup for complete discography coverage.
-      // Keep the text-search route for albums and individual tracks, and as a
-      // clearly marked fallback when an exact Apple artist profile is unavailable.
+      // Artist imports use the artist -> albums -> album tracks lookup chain.
+      // Album and single imports continue to use a focused text search.
       for (const country of countries) {
         let usedArtistLookup = false;
         if (kind === 'artist') {
