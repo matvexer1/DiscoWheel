@@ -145,7 +145,7 @@ jobs:
           const apple = await appleResponse.json().catch(() => ({}));
           if (appleResponse.ok && Array.isArray(apple.results)) {
             console.log(`OK: Apple catalog endpoint responds (${apple.results.length} results).`);
-          } else if (appleResponse.status >= 500 && /(Apple catalog returned HTTP (429|5\\d\\d)|Apple catalog is rate-limited \\(HTTP 429\\))/.test(apple.error || "")) {
+          } else if (appleResponse.status >= 500 && /429|rate-limited|temporarily unavailable/i.test(apple.error || "")) {
             console.warn(`WARNING: Apple catalog is rate-limiting or temporarily unavailable: ${apple.error}. The Worker route itself responded correctly.`);
           } else {
             throw new Error(`Apple catalog endpoint returned an unexpected response (HTTP ${appleResponse.status}): ${JSON.stringify(apple).slice(0, 300)}`);
