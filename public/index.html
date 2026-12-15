@@ -2677,25 +2677,34 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
           if (!items.length) {
             try {
-              const appleUrl = new URL('https://itunes.apple.com/search');
-              appleUrl.searchParams.set('term', query);
-              appleUrl.searchParams.set('country', getAppleStorefronts()[0] || 'US');
-              appleUrl.searchParams.set('media', 'music');
-              appleUrl.searchParams.set('entity', 'musicArtist');
-              appleUrl.searchParams.set('limit', '10');
-              const appleData = await requestAppleCatalogJsonp(appleUrl);
+              const searchTerms = [...new Set([
+                query,
+                transliterateCatalogText(query)
+              ].map(value => String(value || '').trim()).filter(Boolean))];
               const seenAppleIds = new Set();
-              for (const artist of (appleData.results || [])) {
-                if (!artist || !artist.artistId || !artist.artistName || seenAppleIds.has(String(artist.artistId))) continue;
-                seenAppleIds.add(String(artist.artistId));
-                items.push({
-                  kind: 'apple-artist',
-                  id: artist.artistId,
-                  name: artist.artistName,
-                  subtitle: 'Артист из каталога Apple Music',
-                  coverUrl: '',
-                });
+
+              for (const searchTerm of searchTerms) {
+                const appleUrl = new URL('https://itunes.apple.com/search');
+                appleUrl.searchParams.set('term', searchTerm);
+                appleUrl.searchParams.set('country', getAppleStorefronts()[0] || 'US');
+                appleUrl.searchParams.set('media', 'music');
+                appleUrl.searchParams.set('entity', 'musicArtist');
+                appleUrl.searchParams.set('limit', '10');
+                const appleData = await requestAppleCatalogJsonp(appleUrl);
+
+                for (const artist of (appleData.results || [])) {
+                  if (!artist || !artist.artistId || !artist.artistName || seenAppleIds.has(String(artist.artistId))) continue;
+                  seenAppleIds.add(String(artist.artistId));
+                  items.push({
+                    kind: 'apple-artist',
+                    id: artist.artistId,
+                    name: artist.artistName,
+                    subtitle: 'Артист из каталога Apple Music',
+                    coverUrl: '',
+                  });
+                }
               }
+
               if (items.length) {
                 showToast('Genius не ответил — показываю исполнителей из Apple Music.');
               } else if (geniusSearchError) {
