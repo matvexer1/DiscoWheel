@@ -927,6 +927,7 @@ test('artist search and import fall back to Apple Music when Genius is blocked',
 test('import filters remove live versions and enforce a release-year range', async ({ page }) => {
   const pageErrors = await preparePage(page);
   await page.locator('#spotify-filter-enabled').uncheck();
+  await page.locator('#artist-options-row details summary').click();
   await page.locator('#filter-live').check();
   await page.locator('#import-year-from').fill('2020');
   await page.locator('#import-year-from').dispatchEvent('change');
