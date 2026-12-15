@@ -3007,7 +3007,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       }
 
       showToast('Проверка каталогов: подтверждено ' + kept.length + ', удалено ' + removed + ' неподтверждённых.');
-      catalogStatus('Проверка завершена: Apple Music/iTunes — ' + appleConfirmed + ', Spotify — ' + spotifyConfirmed + ', TIDAL — ' + tidalConfirmed + '.');
+      catalogStatus('Проверка завершена: Apple Music/iTunes — ' + appleConfirmed + ', Spotify — ' + (spotifyServiceAvailable ? spotifyConfirmed : 'не подключён') + ', TIDAL — ' + (tidalServiceAvailable ? tidalConfirmed : 'не подключён') + '.');
       return kept;
     }
 
