@@ -22,12 +22,16 @@ async function preparePage(page) {
   await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
-  await page.route('https://itunes.apple.com/**', route => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    headers: { 'access-control-allow-origin': '*' },
-    body: JSON.stringify({ results: [] })
-  }));
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    if (!callback) return route.abort();
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ results: [] }) + ');'
+    });
+  });
 
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -255,11 +259,15 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
     body: JSON.stringify({ tracks: { items: [] } })
   }));
 
-  await page.route('**/api/itunes/search?*', route => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ resultCount: 0, results: [] })
-  }));
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: 0, results: [] }) + ');'
+    });
+  });
 
   await page.route('**/api/tidal/search?*', async route => {
     const url = new URL(route.request().url());
