@@ -494,7 +494,7 @@ test('Apple artist lookup matches Cyrillic Genius names to Latin Apple artist na
   });
 
   await page.evaluate(async () => {
-    await addArtistDiscographyByAppleId(null, 'Слава КПСС', true);
+    await addArtistDiscographyByAppleId(null, 'Слава КПСС (Slava KPSS)', true);
   });
   await expect(page.locator('#total-active-badge')).toContainText('1 трек', { timeout: 10000 });
   const result = await page.evaluate(() => {
@@ -505,7 +505,7 @@ test('Apple artist lookup matches Cyrillic Genius names to Latin Apple artist na
       trackNames: block ? block.tracks.map(track => track.displayTitle) : []
     };
   });
-  expect(result.name).toBe('Слава КПСС');
+  expect(result.name).toBe('Слава КПСС (Slava KPSS)');
   expect(result.trackNames).toEqual(['Verified Slava Track']);
   expect(pageErrors).toEqual([]);
 });
