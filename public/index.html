@@ -2164,9 +2164,12 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       // is limited to approximately 20 requests per minute.
       for (const country of countries) {
         try {
-          const url = new URL('/api/itunes/search', location.origin);
-          url.searchParams.set('q', query);
+          const url = new URL('https://itunes.apple.com/search');
+          url.searchParams.set('term', query);
           url.searchParams.set('country', country);
+          url.searchParams.set('media', 'music');
+          url.searchParams.set('entity', 'song');
+          url.searchParams.set('limit', '200');
           if (attribute) url.searchParams.set('attribute', attribute);
           // Apple documents JSONP for cross-site browser searches. Calling it
           // from each visitor avoids routing every user's traffic through the
