@@ -1153,7 +1153,8 @@ test('track editor previews are available per track and require exact title plus
 });
 
 test('preview search falls back from the device storefront to US and retries old negative cache', async ({ page }) => {
-  await page.emulateTimezone('Europe/Berlin');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Berlin' });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'language', { configurable: true, get: () => 'ru-RU' });
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['ru-RU'] });
