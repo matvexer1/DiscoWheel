@@ -17,7 +17,14 @@ async function addManualTrack(page, artist, title) {
 
 async function preparePage(page) {
   await page.addInitScript(() => {
-    try { localStorage.clear(); } catch (_) {}
+    try {
+      // Clear once per test tab, not on every reload. Some regressions
+      // intentionally reload to verify persisted state and legacy caches.
+      if (!sessionStorage.getItem('__discowheel_test_initialized')) {
+        localStorage.clear();
+        sessionStorage.setItem('__discowheel_test_initialized', '1');
+      }
+    } catch (_) {}
   });
 
   // Keep the suite deterministic and independent of third-party uptime.
