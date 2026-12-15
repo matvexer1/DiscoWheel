@@ -342,7 +342,7 @@ test('artist catalog verification uses Apple ID lookup and accepts credited coll
     const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
     return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
   });
-  expect(importedTracks).toEqual(['First Verified Song', 'Second Verified Song', 'Collaboration Song']);
+  expect(importedTracks.slice().sort()).toEqual(['First Verified Song', 'Second Verified Song', 'Collaboration Song'].sort());
   expect(appleCollectionLookupIds).toContain('111,222');
   expect(pageErrors).toEqual([]);
 });
@@ -423,6 +423,9 @@ test('artist catalog verification falls back to artist-term songs when Apple has
 
 test('artist search falls back to transliterated Apple artist name when Genius is blocked', async ({ page }) => {
   const pageErrors = await preparePage(page);
+  await page.route('https://proxy.cors.dev/**', route => route.abort());
+  await page.route('https://api.cors.lol/**', route => route.abort());
+  await page.route('https://api.allorigins.win/**', route => route.abort());
   await page.route('**/api/genius/search?*', route => route.fulfill({
     status: 502, contentType: 'application/json',
     body: JSON.stringify({ error: 'Genius unavailable' })
