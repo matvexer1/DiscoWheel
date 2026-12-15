@@ -222,6 +222,12 @@ test('catalog filtering keeps exact full-length Apple matches and removes unconf
     body: JSON.stringify({ available: false })
   }));
 
+  await page.route('**/api/spotify/search?*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ tracks: { items: [] } })
+  }));
+
   await page.route('**/api/itunes/search?*', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
