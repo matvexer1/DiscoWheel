@@ -922,3 +922,133 @@ test('artist search and import fall back to Apple Music when Genius is blocked',
   expect(importedTracks).toEqual(['Apple Verified One', 'Apple Verified Two']);
   expect(pageErrors).toEqual([]);
 });
+
+
+test('import filters remove live versions and enforce a release-year range', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await page.locator('#spotify-filter-enabled').uncheck();
+  await page.locator('#filter-live').check();
+  await page.locator('#import-year-from').fill('2020');
+  await page.locator('#import-year-from').dispatchEvent('change');
+
+  await page.route('**/api/genius/search?*', async route => {
+    const url = new URL(route.request().url());
+    const requestPath = url.searchParams.get('path') || '';
+    if (requestPath.startsWith('/search/artist')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [{ hits: [{ result: {
+          id: 98765, name: 'Filter Test Artist', image_url: '', is_verified: true
+        } }]}] } })
+      });
+    }
+    if (requestPath.startsWith('/search/multi')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+    }
+    if (requestPath.startsWith('/artists/98765/songs')) {
+      const songs = [
+        { id: 1, title: 'Allowed Track', title_with_featured: 'Allowed Track', release_date_components: { year: 2021 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/allowed-track-lyrics' },
+        { id: 2, title: 'Live Version', title_with_featured: 'Live Version', release_date_components: { year: 2022 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/live-version-lyrics' },
+        { id: 3, title: 'Old Track', title_with_featured: 'Old Track', release_date_components: { year: 2018 }, primary_artist: { id: 98765, name: 'Filter Test Artist' }, artist_names: 'Filter Test Artist', url: 'https://genius.com/old-track-lyrics' }
+      ];
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { songs: requestPath.includes('page=1') ? songs : [] } })
+      });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ response: { sections: [], songs: [] } })
+    });
+  });
+
+  await page.locator('#search-input').fill('Filter Test Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('Filter Test Artist');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect(page.locator('#total-active-badge')).toContainText('1 трек', { timeout: 10000 });
+  const result = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return {
+      names: (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle),
+      filters: state.importFilters
+    };
+  });
+  expect(result.names).toEqual(['Allowed Track']);
+  expect(result.filters.excludeLive).toBe(true);
+  expect(result.filters.yearFrom).toBe('2020');
+  expect(pageErrors).toEqual([]);
+});
+
+test('saved wheels can be reopened and JSON can be exported and imported', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addManualTrack(page, 'Saved Artist', 'Saved Track');
+  await page.locator('#saved-wheel-name').fill('Моё тестовое колесо');
+  await page.locator('#save-wheel-btn').click();
+  await expect(page.locator('#saved-wheel-select option')).toContainText('Моё тестовое колесо');
+
+  await page.locator('#clear-all-btn').click();
+  await page.locator('#load-wheel-btn').click();
+  await expect(page.locator('#total-active-badge')).toContainText('1 трек');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#export-wheel-json-btn').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/discowheel-.*\.json$/);
+
+  const importedState = {
+    blocks: [{
+      uid: 'json-block',
+      type: 'singles',
+      sourceId: null,
+      name: 'JSON Import',
+      color: '#ffff64',
+      weight: 1,
+      tracks: [{
+        uid: 'json-track',
+        displayTitle: 'Imported From JSON',
+        cleanTitle: 'Imported From JSON',
+        fullArtists: 'JSON Artist',
+        albumTitle: 'JSON Album',
+        releaseYear: '2024',
+        enabled: true,
+        excluded: false
+      }]
+    }],
+    sliceLimit: 28,
+    gameMode: 'normal',
+    spinSpeed: 'normal',
+    importFilters: {}
+  };
+  await page.locator('#wheel-json-file').setInputFiles({
+    name: 'discowheel-test.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'discowheel', version: 1, state: importedState }))
+  });
+  await expect(page.locator('#total-active-badge')).toContainText('1 трек');
+  const importedNames = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
+  });
+  expect(importedNames).toEqual(['Imported From JSON']);
+  expect(pageErrors).toEqual([]);
+});
+
+test('tournament standings can be exported as a PNG image', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addManualTrack(page, 'Tournament Artist', 'First Finalist');
+  await addManualTrack(page, 'Tournament Artist', 'Second Finalist');
+  await page.locator('#mode-elimination-btn').click();
+  await page.locator('#open-bracket-btn').click();
+  await expect(page.locator('#bracket-modal')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#download-bracket-png').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/discowheel-tournament-.*\.png$/);
+  expect(pageErrors).toEqual([]);
+});
