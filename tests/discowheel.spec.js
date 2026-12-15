@@ -236,6 +236,101 @@ test('TIDAL catalog Worker validates requests and reports missing credentials', 
   expect(missingCredentials.status()).toBe(503);
 });
 
+test('artist catalog verification uses Apple ID lookup and accepts credited collaborations', async ({ page }) => {
+  await page.route('**/api/spotify/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+  await page.route('**/api/tidal/status', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ available: false })
+  }));
+
+  const pageErrors = await preparePage(page);
+
+  await page.route('https://itunes.apple.com/search?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    const results = requestUrl.searchParams.get('entity') === 'musicArtist'
+      ? [{ artistId: 54321, artistName: 'DiscoWheel Test Artist' }]
+      : [];
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.route('https://itunes.apple.com/lookup?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    const results = [
+      { wrapperType: 'artist', artistId: 54321, artistName: 'DiscoWheel Test Artist' },
+      { wrapperType: 'track', kind: 'song', trackName: 'First Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 184000 },
+      { wrapperType: 'track', kind: 'song', trackName: 'Second Verified Song', artistName: 'DiscoWheel Test Artist', trackTimeMillis: 201000 },
+      { wrapperType: 'track', kind: 'song', trackName: 'Collaboration Song', artistName: 'DiscoWheel Test Artist, Guest Artist', trackTimeMillis: 192000 }
+    ];
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+
+  await page.route('**/api/genius/search?*', async route => {
+    const requestUrl = new URL(route.request().url());
+    const path = requestUrl.searchParams.get('path') || '';
+    if (path.startsWith('/search/artist')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [{ hits: [{ result: {
+          id: 98765, name: 'DiscoWheel Test Artist', image_url: '', is_verified: true
+        } }]}] } })
+      });
+    }
+    if (path.startsWith('/search/multi')) {
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+    }
+    if (path.startsWith('/artists/98765/songs')) {
+      const songs = [
+        ['First Verified Song', 'DiscoWheel Test Artist'],
+        ['Second Verified Song', 'DiscoWheel Test Artist'],
+        ['Collaboration Song', 'DiscoWheel Test Artist, Guest Artist']
+      ];
+      const pageNumber = Number(new URLSearchParams(path.split('?')[1] || '').get('page') || '1');
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ response: { songs: pageNumber === 1 ? songs.map((entry, index) => ({
+          id: index + 1,
+          title: entry[0],
+          title_with_featured: entry[0],
+          primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+          artist_names: entry[1],
+          url: 'https://genius.com/test-' + (index + 1) + '-lyrics'
+        })) : [] } })
+      });
+    }
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ response: { songs: [] } })
+    });
+  });
+
+  await page.locator('#search-input').fill('DiscoWheel Test Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect(page.locator('#total-active-badge')).toContainText('3 трек', { timeout: 10000 });
+  const importedTracks = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('discowheel_state_v4') || '{}');
+    return (state.blocks || []).flatMap(block => block.tracks || []).map(track => track.displayTitle);
+  });
+  expect(importedTracks).toEqual(['First Verified Song', 'Second Verified Song', 'Collaboration Song']);
+  expect(pageErrors).toEqual([]);
+});
+
 test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet tracks', async ({ page }) => {
   // The app checks catalog availability during initial page load, so register this
   // mock before preparePage navigates to the site.
@@ -262,10 +357,25 @@ test('catalog filtering uses TIDAL fallback and rejects unlisted or snippet trac
   await page.route('https://itunes.apple.com/search?**', route => {
     const requestUrl = new URL(route.request().url());
     const callback = requestUrl.searchParams.get('callback');
+    const results = requestUrl.searchParams.get('entity') === 'musicArtist'
+      ? [{ artistId: 12345, artistName: 'DiscoWheel Test Artist' }]
+      : [];
     return route.fulfill({
       status: 200,
       contentType: 'application/javascript',
-      body: callback + '(' + JSON.stringify({ resultCount: 0, results: [] }) + ');'
+      body: callback + '(' + JSON.stringify({ resultCount: results.length, results }) + ');'
+    });
+  });
+  await page.route('https://itunes.apple.com/lookup?**', route => {
+    const requestUrl = new URL(route.request().url());
+    const callback = requestUrl.searchParams.get('callback');
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: callback + '(' + JSON.stringify({
+        resultCount: 1,
+        results: [{ wrapperType: 'artist', artistId: 12345, artistName: 'DiscoWheel Test Artist' }]
+      }) + ');'
     });
   });
 
