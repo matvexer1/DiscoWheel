@@ -197,3 +197,124 @@ test('Genius Worker allows artist and album track endpoints but blocks unrelated
   const unrelated = await request.get('/api/genius/search?path=' + encodeURIComponent('/users/123'));
   expect(unrelated.status()).toBe(400);
 });
+
+
+test('iTunes catalog Worker validates requests without allowing arbitrary URL targets', async ({ request }) => {
+  const missingQuery = await request.get('/api/itunes/search');
+  expect(missingQuery.status()).toBe(400);
+
+  const invalidCountry = await request.get('/api/itunes/search?q=Test+Artist&country=ZZZ');
+  expect(invalidCountry.status()).toBe(400);
+
+  const unsupportedAttribute = await request.get('/api/itunes/search?q=Test+Artist&attribute=collection');
+  expect(unsupportedAttribute.status()).toBe(400);
+
+  const wrongMethod = await request.post('/api/itunes/search', { data: { q: 'Test Artist' } });
+  expect(wrongMethod.status()).toBe(405);
+});
+
+test('catalog filtering keeps exact full-length Apple matches and removes unconfirmed or snippet tracks', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await page.route('**/api/spotify/status', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ available: false })
+  }));
+
+  await page.route('**/api/itunes/search?*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      resultCount: 1,
+      results: [{
+        wrapperType: 'track',
+        kind: 'song',
+        trackName: 'Confirmed Song',
+        artistName: 'DiscoWheel Test Artist',
+        trackTimeMillis: 184000
+      }]
+    })
+  }));
+
+  await page.route('**/api/genius/search?*', async route => {
+    const requestUrl = new URL(route.request().url());
+    const path = requestUrl.searchParams.get('path') || '';
+    if (path.startsWith('/search/artist')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          response: { sections: [{ hits: [{ result: {
+            id: 98765,
+            name: 'DiscoWheel Test Artist',
+            image_url: '',
+            is_verified: true
+          } }]}] }
+        })
+      });
+      return;
+    }
+    if (path.startsWith('/search/multi')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ response: { sections: [] } })
+      });
+      return;
+    }
+    if (path.startsWith('/artists/98765/songs')) {
+      const pageNumber = Number(new URLSearchParams(path.split('?')[1] || '').get('page') || '1');
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          response: { songs: pageNumber === 1 ? [
+            {
+              id: 1,
+              title: 'Confirmed Song',
+              title_with_featured: 'Confirmed Song',
+              primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+              artist_names: 'DiscoWheel Test Artist',
+              url: 'https://genius.com/test-confirmed-song-lyrics'
+            },
+            {
+              id: 2,
+              title: 'Unlisted Song',
+              title_with_featured: 'Unlisted Song',
+              primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+              artist_names: 'DiscoWheel Test Artist',
+              url: 'https://genius.com/test-unlisted-song-lyrics'
+            },
+            {
+              id: 3,
+              title: 'Snippet',
+              title_with_featured: 'Snippet',
+              primary_artist: { id: 98765, name: 'DiscoWheel Test Artist' },
+              artist_names: 'DiscoWheel Test Artist',
+              url: 'https://genius.com/test-snippet-lyrics'
+            }
+          ] : [] }
+        })
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ response: { songs: [] } })
+    });
+  });
+
+  await page.locator('#search-input').fill('DiscoWheel Test Artist');
+  await page.locator('#search-btn').click();
+  await expect(page.locator('#search-results-list')).toContainText('DiscoWheel Test Artist');
+  await page.locator('.add-search-item-btn').first().click();
+
+  await expect(page.locator('#total-active-badge')).toContainText('1 трек', { timeout: 10000 });
+  await expect(page.locator('#editor-tracks-list')).toContainText('Confirmed Song');
+  await expect(page.locator('#editor-tracks-list')).not.toContainText('Unlisted Song');
+  await expect(page.locator('#editor-tracks-list')).not.toContainText('Snippet');
+
+  expect(pageErrors).toEqual([]);
+});
