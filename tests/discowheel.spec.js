@@ -33,7 +33,25 @@ async function preparePage(page) {
 
   await page.goto('/');
   // Tailwind CDN is blocked for deterministic tests; restore its essential visibility utility.
-  await page.addStyleTag({ content: '.hidden { display: none !important; } html, html * { scroll-behavior: auto !important; }' });
+  await page.addStyleTag({ content: `
+    .hidden { display: none !important; }
+    html, html * { scroll-behavior: auto !important; }
+    /* Tailwind is blocked in CI, so preserve the fixed modal behavior it normally provides. */
+    #duel-modal:not(.hidden), #winner-modal:not(.hidden) {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, .85);
+    }
+    #duel-modal-card, #winner-modal-card {
+      max-height: 92vh;
+      overflow-y: auto;
+      background: #161a23;
+    }
+  ` });
 
   await expect(page.locator('#slots-slider')).toBeVisible();
   await expect(page.locator('#search-btn')).toBeEnabled();
