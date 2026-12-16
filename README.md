@@ -49,6 +49,11 @@ SoundCloud is intentionally not used as a verification source because user uploa
 - Use the JSON export/import controls to move a full wheel, including tracks and settings, between devices. Imported JSON is validated before it replaces the current wheel.
 - Tournament standings can be exported as a PNG image from the standings window.
 
+## Language and installation
+
+- The interface is in Russian by default. The `RU`/`EN` button in the header switches to English; the choice is remembered in the browser. `?lang=en` or `?lang=ru` forces a language. Translations live in `public/i18n.js` and are applied to the rendered page at runtime, so a new Russian UI string needs a matching entry there to appear in English.
+- DiscoWheel is installable as a PWA (`public/manifest.webmanifest`, `public/sw.js`). The service worker only caches the app shell and never touches `/api/*`.
+
 Spotify and Apple Music playlist export is not included yet; the current JSON transfer works independently of music-service accounts.
 
 ## Notes

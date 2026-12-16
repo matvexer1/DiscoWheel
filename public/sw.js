@@ -1,6 +1,6 @@
 // DiscoWheel service worker: network-first for the app shell, never touches /api/*.
-const CACHE = 'discowheel-shell-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'discowheel-shell-v2';
+const SHELL = ['/', '/i18n.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

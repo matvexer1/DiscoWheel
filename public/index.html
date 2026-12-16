@@ -742,6 +742,7 @@
       <div class="dw-header-center"><span class="dw-live-dot"></span><span>СОБЕРИ. ПЕРЕМЕШАЙ. УГАДАЙ.</span></div>
       <div class="dw-top-actions">
         <button id="share-wheel-btn" type="button" class="dw-icon-action dw-share-action" title="Скопировать ссылку на это колесо"><span>↗</span><b>Поделиться</b></button>
+        <button id="lang-toggle-btn" type="button" class="dw-icon-action" title="Language / Язык" aria-label="Language / Язык" aria-pressed="false"><span>RU</span></button>
         <button id="confetti-toggle" type="button" class="dw-icon-action" title="Конфетти при победе"><span id="confetti-icon">🎉</span></button>
         <button id="sound-toggle" type="button" class="dw-icon-action" title="Звуковые эффекты"><span id="sound-icon">🔊</span></button>
       </div>
@@ -3708,7 +3709,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         ctx.font = '700 14px Inter, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Добавьте артиста, альбом или трек', cx, cy - 52);
+        ctx.fillText(window.dwT ? window.dwT('Добавьте артиста, альбом или трек') : 'Добавьте артиста, альбом или трек', cx, cy - 52);
         ctx.restore();
         return;
       }
@@ -4212,10 +4213,10 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       ctx.font = '900 44px Inter, Arial, sans-serif';
       ctx.fillText('DISCOWHEEL', 88, 82);
       ctx.font = '800 30px Inter, Arial, sans-serif';
-      ctx.fillText('ИТОГИ ТУРНИРА', 88, 126);
+      ctx.fillText(window.dwT ? window.dwT('ИТОГИ ТУРНИРА') : 'ИТОГИ ТУРНИРА', 88, 126);
       ctx.fillStyle = '#9ca3af';
       ctx.font = '500 18px Inter, Arial, sans-serif';
-      ctx.fillText(total + ' участников • ' + new Date().toLocaleDateString('ru-RU'), 88, 166);
+      ctx.fillText(total + ' ' + (window.dwT ? window.dwT('участников') : 'участников') + ' • ' + new Date().toLocaleDateString(window.dwLang && window.dwLang() === 'en' ? 'en-US' : 'ru-RU'), 88, 166);
 
       const truncate = (value, maxWidth, font) => {
         let label = String(value || '');
@@ -4245,7 +4246,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         ctx.fillStyle = row.status === 'ЧЕМПИОН' ? '#d8f56a' : '#a4a9b8';
         ctx.font = '800 ' + (rowHeight > 40 ? 13 : 10) + 'px Inter, Arial, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText(truncate(row.status, 145, ctx.font), width - 82, y + rowHeight * .62);
+        ctx.fillText(truncate(window.dwT ? window.dwT(row.status) : row.status, 145, ctx.font), width - 82, y + rowHeight * .62);
         ctx.textAlign = 'left';
       });
       canvas.toBlob((blob) => {
@@ -6075,6 +6076,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       showToast('Ошибка запуска интерфейса. Подробности есть в консоли браузера.', true);
     });
   </script>
+  <script src="/i18n.js" charset="utf-8"></script>
   <script>
     // PWA: service worker и доступность модальных окон (фокус, возврат фокуса, ловушка Tab)
     (function () {
