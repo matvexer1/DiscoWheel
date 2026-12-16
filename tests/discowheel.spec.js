@@ -1220,3 +1220,27 @@ test('preview search falls back from the device storefront to US and retries old
   expect(storefronts.slice(0, 2)).toEqual(['DE', 'US']);
   expect(pageErrors).toEqual([]);
 });
+
+test('interface can be switched to English, survives a reload and switches back', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+
+  await addManualTrack(page, 'Test Artist', 'First Track');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('#big-spin-label')).toContainText('КРУТИТЬ КОЛЕСО');
+
+  await page.locator('#lang-toggle-btn').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#big-spin-label')).toContainText('SPIN THE WHEEL');
+  await expect(page.locator('#total-active-badge')).toContainText('1 track');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#big-spin-label')).toContainText('SPIN THE WHEEL');
+  await expect(page.locator('#total-active-badge')).toContainText('1 track');
+
+  await page.locator('#lang-toggle-btn').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('#big-spin-label')).toContainText('КРУТИТЬ КОЛЕСО');
+
+  expect(pageErrors).toEqual([]);
+});
