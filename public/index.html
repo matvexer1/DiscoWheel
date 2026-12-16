@@ -4,6 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DiscoWheel — Колесо Дискографий</title>
+  <meta name="description" content="DiscoWheel — колесо дискографий: собери треки любимых артистов и альбомов, крути колесо, играй на выбывание и в дуэли 1 на 1.">
+  <meta name="theme-color" content="#0d0f14">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DiscoWheel">
+  <meta property="og:title" content="DiscoWheel — Колесо Дискографий">
+  <meta property="og:description" content="Собери треки любимых артистов, крути колесо, играй на выбывание и в дуэли 1 на 1.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="DiscoWheel — Колесо Дискографий">
+  <meta name="twitter:description" content="Собери треки любимых артистов, крути колесо, играй на выбывание и в дуэли 1 на 1.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DiscoWheel">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,6 +122,8 @@
     .animate-float {
       animation: floatSlow 2s ease-in-out infinite;
     }
+
+    [id$="modal-card"]:focus { outline: none; }
 
     .modal-sheet {
       transition: transform 0.2s ease-out;
@@ -394,8 +412,8 @@
   </div>
 
   <!-- МОДАЛЬНОЕ ОКНО ПОБЕДИТЕЛЯ / ВИКТОРИНЫ / BATTLE ROYALE -->
-  <div id="winner-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
-    <div id="winner-modal-card" class="modal-sheet animate-modal w-full max-w-md bg-[#161a23] border border-[#293142] rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto">
+  <div id="winner-modal" role="dialog" aria-modal="true" aria-label="Выпавший трек" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div id="winner-modal-card" tabindex="-1" class="modal-sheet animate-modal w-full max-w-md bg-[#161a23] border border-[#293142] rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto">
       <!-- Размытый фон обложки для атмосферы -->
       <div id="winner-modal-bg" class="hidden absolute inset-0 bg-cover bg-center opacity-20 blur-2xl scale-125 pointer-events-none transition-opacity duration-500"></div>
       <div class="absolute inset-0 bg-gradient-to-b from-[#161a23]/65 via-[#161a23]/90 to-[#161a23] pointer-events-none"></div>
@@ -411,7 +429,7 @@
         <span id="winner-status-badge" class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#1db954]/15 text-[#1db954] border border-[#1db954]/30">
           ВЫПАВШИЙ ТРЕК
         </span>
-        <button id="close-winner-modal" type="button" class="w-8 h-8 rounded-full bg-[#1e2430]/90 hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition" title="Закрыть (Esc)">
+        <button id="close-winner-modal" type="button" aria-label="Закрыть" class="w-8 h-8 rounded-full bg-[#1e2430]/90 hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition" title="Закрыть (Esc)">
           ✕
         </button>
       </div>
@@ -536,8 +554,8 @@
   </div>
 
   <!-- МОДАЛЬНОЕ ОКНО ДУЭЛИ 1 НА 1 (ТУРНИРНЫЙ РЕЖИМ) -->
-  <div id="duel-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
-    <div id="duel-modal-card" class="modal-sheet animate-modal w-full max-w-2xl bg-[#161a23] border border-[#293142] rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto">
+  <div id="duel-modal" role="dialog" aria-modal="true" aria-label="Дуэль треков" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+    <div id="duel-modal-card" tabindex="-1" class="modal-sheet animate-modal w-full max-w-2xl bg-[#161a23] border border-[#293142] rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto">
       <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#ffff64] via-amber-400 to-[#1db954]"></div>
 
       <div class="flex items-center justify-between gap-2 mb-4">
@@ -547,7 +565,7 @@
           </span>
           <span id="duel-round-badge" class="text-xs font-bold text-slate-400">Осталось: 0</span>
         </div>
-        <button id="close-duel-modal" type="button" class="w-8 h-8 rounded-full bg-[#1e2430] hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition">
+        <button id="close-duel-modal" type="button" aria-label="Закрыть" class="w-8 h-8 rounded-full bg-[#1e2430] hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition">
           ✕
         </button>
       </div>
@@ -601,8 +619,8 @@
   </div>
 
   <!-- МОДАЛЬНОЕ ОКНО ТУРНИРНОЙ СЕТКИ BATTLE ROYALE -->
-  <div id="bracket-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4">
-    <div id="bracket-modal-card" class="modal-sheet animate-modal w-full max-w-5xl bg-[#161a23] border border-[#293142] rounded-3xl p-4 sm:p-6 shadow-2xl relative overflow-hidden flex flex-col max-h-[92vh]">
+  <div id="bracket-modal" role="dialog" aria-modal="true" aria-label="Турнирная сетка" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4">
+    <div id="bracket-modal-card" tabindex="-1" class="modal-sheet animate-modal w-full max-w-5xl bg-[#161a23] border border-[#293142] rounded-3xl p-4 sm:p-6 shadow-2xl relative overflow-hidden flex flex-col max-h-[92vh]">
       <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-rose-500 via-[#ffff64] to-[#1db954]"></div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[#293142]">
@@ -630,7 +648,7 @@
           </div>
 
           <button id="download-bracket-png" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#1db954] text-black text-[11px] font-extrabold">Скачать PNG</button>
-          <button id="close-bracket-modal" type="button" class="w-8 h-8 rounded-full bg-[#1e2430] hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition" title="Закрыть (Esc)">
+          <button id="close-bracket-modal" type="button" aria-label="Закрыть" class="w-8 h-8 rounded-full bg-[#1e2430] hover:bg-[#293142] text-slate-300 hover:text-white flex items-center justify-center text-sm font-bold transition" title="Закрыть (Esc)">
             ✕
           </button>
         </div>
@@ -643,14 +661,14 @@
   </div>
 
   <!-- МОДАЛЬНОЕ ОКНО РЕДАКТОРА ТРЕКЛИСТА БЛОКА (КНОПКА 📋) С ФИЛЬТРАМИ -->
-  <div id="tracklist-editor-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
-    <div id="editor-modal-card" class="modal-sheet animate-modal w-full max-w-lg bg-[#161a23] border border-[#293142] rounded-2xl p-5 shadow-2xl flex flex-col max-h-[88vh]">
+  <div id="tracklist-editor-modal" role="dialog" aria-modal="true" aria-label="Редактор треков" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div id="editor-modal-card" tabindex="-1" class="modal-sheet animate-modal w-full max-w-lg bg-[#161a23] border border-[#293142] rounded-2xl p-5 shadow-2xl flex flex-col max-h-[88vh]">
       <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#293142]">
         <div class="flex items-center gap-2 min-w-0">
           <span id="editor-block-dot" class="w-3 h-3 rounded-full shrink-0"></span>
           <h3 id="editor-block-title" class="text-sm sm:text-base font-extrabold text-white truncate">Треклист блока</h3>
         </div>
-        <button id="close-editor-modal" type="button" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
+        <button id="close-editor-modal" type="button" aria-label="Закрыть" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
       </div>
 
       <!-- Фильтры внутри дискографии: Сольные / Фиты + Годы -->
@@ -1256,7 +1274,7 @@
 
         <!-- Оболочка Canvas -->
         <div id="canvas-shell" class="w-full h-full rounded-full wheel-frame p-1.5 bg-gradient-to-tr from-[#ffff64]/45 via-[#1db954]/35 to-sky-500/40">
-          <canvas id="wheel-canvas" class="w-full h-full rounded-full block cursor-pointer"></canvas>
+          <canvas id="wheel-canvas" role="img" aria-label="Колесо дискографии. Нажмите или нажмите пробел, чтобы крутить" class="w-full h-full rounded-full block cursor-pointer"></canvas>
         </div>
 
         <!-- Центральная кнопка КРУТИТЬ -->
@@ -6048,6 +6066,57 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       console.error('[DiscoWheel] Initialization failed:', error);
       showToast('Ошибка запуска интерфейса. Подробности есть в консоли браузера.', true);
     });
+  </script>
+  <script>
+    // PWA: service worker и доступность модальных окон (фокус, возврат фокуса, ловушка Tab)
+    (function () {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+      }
+
+      var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+      var returnFocus = {};
+      function isVisible(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
+
+      ['winner-modal', 'duel-modal', 'bracket-modal', 'tracklist-editor-modal'].forEach(function (id) {
+        var modal = document.getElementById(id);
+        if (!modal) return;
+        var wasOpen = !modal.classList.contains('hidden');
+
+        new MutationObserver(function () {
+          var open = !modal.classList.contains('hidden');
+          if (open === wasOpen) return;
+          wasOpen = open;
+          if (open) {
+            returnFocus[id] = document.activeElement;
+            requestAnimationFrame(function () {
+              if (modal.contains(document.activeElement)) return;
+              var card = modal.querySelector('[id$="modal-card"]');
+              if (card) card.focus({ preventScroll: true });
+            });
+          } else {
+            var prev = returnFocus[id];
+            delete returnFocus[id];
+            if (prev && document.contains(prev) && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
+          }
+        }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+        modal.addEventListener('keydown', function (e) {
+          if (e.key !== 'Tab') return;
+          var items = Array.prototype.filter.call(modal.querySelectorAll(FOCUSABLE), isVisible);
+          if (!items.length) return;
+          var first = items[0], last = items[items.length - 1];
+          var card = modal.querySelector('[id$="modal-card"]');
+          if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) {
+            e.preventDefault(); last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault(); first.focus();
+          }
+        });
+      });
+    })();
   </script>
 </body>
 </html>
