@@ -107,17 +107,6 @@
       animation: floatSlow 2s ease-in-out infinite;
     }
 
-    @keyframes quizShake {
-      0%, 100% { transform: translateX(0); }
-      20% { transform: translateX(-7px); }
-      40% { transform: translateX(7px); }
-      60% { transform: translateX(-5px); }
-      80% { transform: translateX(5px); }
-    }
-    .animate-shake {
-      animation: quizShake 0.35s ease-in-out;
-    }
-
     .modal-sheet {
       transition: transform 0.2s ease-out;
       touch-action: pan-y;
@@ -427,26 +416,11 @@
         </button>
       </div>
 
-      <!-- Блиц-таймер викторины -->
-      <div id="quiz-timer-wrap" class="hidden relative z-10 mb-3 bg-[#0d0f14]/90 border border-amber-400/35 rounded-xl px-3 py-2">
-        <div class="flex items-center justify-between text-[11px] font-bold mb-1">
-          <span class="text-amber-300 flex items-center gap-1">⏱️ Блиц-таймер</span>
-          <span id="quiz-timer-text" class="font-mono text-white">15.0 сек</span>
-        </div>
-        <div class="w-full h-1.5 rounded-full bg-[#1e2430] overflow-hidden">
-          <div id="quiz-timer-bar" class="h-full bg-gradient-to-r from-[#1db954] via-[#ffff64] to-rose-500 w-full transition-all duration-100"></div>
-        </div>
-      </div>
-
       <!-- Обложка, название, все исполнители и фит -->
       <div class="relative z-10 flex flex-col items-center text-center mb-4">
         <div id="res-cover-box" class="w-32 h-32 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#1e2430] border border-white/15 shadow-2xl mb-4 flex items-center justify-center relative">
           <img id="res-cover-img" src="" alt="Обложка" class="hidden w-full h-full object-cover">
           <span id="res-cover-monogram" class="text-4xl font-black text-[#ffff64]">♪</span>
-          <div id="res-quiz-mystery" class="hidden absolute inset-0 bg-gradient-to-br from-violet-950 via-[#161a23] to-sky-950 flex flex-col items-center justify-center">
-            <span class="text-5xl font-black text-[#ffff64] animate-float">?</span>
-            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-300 mt-1">Угадай</span>
-          </div>
         </div>
 
         <h2 id="res-title" class="text-xl sm:text-2xl font-black text-white leading-tight mb-2.5 break-words max-w-full">
@@ -465,20 +439,6 @@
 
         <p id="res-album-year" class="text-xs text-slate-400 font-medium"></p>
         <p id="res-elimination-sub" class="hidden text-xs font-bold text-amber-300 mt-1.5"></p>
-      </div>
-
-      <!-- Подсказка в режиме Викторины -->
-      <div id="quiz-hint-wrap" class="hidden relative z-10 mb-3 text-center space-y-1.5">
-        <button
-          id="quiz-hint-btn"
-          type="button"
-          style="touch-action: manipulation; -webkit-tap-highlight-color: transparent;"
-          class="relative z-20 px-3 py-1.5 rounded-xl bg-[#1e2430] hover:bg-[#293142] border border-[#293142] text-xs font-bold text-sky-300 transition active:scale-95"
-        >
-          💡 Подсказка (1/2): артист / год
-        </button>
-        <p id="quiz-hint-text-1" class="hidden text-xs text-sky-200 font-semibold"></p>
-        <p id="quiz-hint-text-2" class="hidden text-xs text-[#ffff64] font-mono font-bold tracking-wider bg-[#0d0f14] border border-[#293142] rounded-xl px-3 py-1.5"></p>
       </div>
 
       <!-- 30-секундный аудиоплеер превью с визуализатором -->
@@ -517,53 +477,6 @@
       <a id="winner-youtube-fallback" title="Открыть поиск этого трека на YouTube" class="hidden relative z-10 mb-4 w-full text-center py-2.5 px-3 rounded-xl bg-red-600/15 hover:bg-red-600/25 border border-red-500/40 text-red-300 text-xs font-bold" href="#" target="_blank" rel="noopener noreferrer">
         ▶ Найти этот трек на YouTube
       </a>
-
-      <!-- Панель действий ВИКТОРИНЫ (честный ввод названия + транслит) -->
-      <div id="quiz-hidden-actions" class="hidden relative z-10 space-y-2.5 mb-2">
-        <div class="flex items-center justify-between text-xs px-1">
-          <span id="quiz-attempts-text" class="font-bold text-slate-300">Попыток: 3 / 3</span>
-          <span id="quiz-attempts-hearts" class="tracking-widest text-sm">❤️❤️❤️</span>
-        </div>
-
-        <div class="flex gap-2">
-          <input
-            type="text"
-            id="quiz-answer-input"
-            placeholder="Название (можно транслитом)..."
-            autocomplete="off"
-            class="flex-1 min-w-0 bg-[#0d0f14] text-white placeholder-slate-400 text-sm rounded-xl px-3.5 py-2.5 border border-[#293142] focus:outline-none focus:border-[#ffff64] transition"
-          >
-          <button
-            id="quiz-submit-btn"
-            type="button"
-            class="px-4 py-2.5 rounded-xl bg-[#1db954] hover:bg-[#22d360] text-black font-extrabold text-xs sm:text-sm shrink-0 transition active:scale-95"
-          >
-            ✅ Проверить
-          </button>
-        </div>
-
-
-        <p id="quiz-feedback-text" class="hidden text-center text-xs font-bold text-rose-400"></p>
-
-        <div class="flex gap-2 pt-1">
-          <button
-            id="quiz-giveup-btn"
-            type="button"
-            class="flex-1 py-2.5 px-3 rounded-xl bg-[#1e2430] hover:bg-rose-500/20 border border-[#293142] hover:border-rose-500/40 text-slate-300 hover:text-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95"
-          >
-            <span>🏳️</span>
-            <span>Сдаться</span>
-          </button>
-          <button
-            id="quiz-skip-btn"
-            type="button"
-            class="hidden flex-1 py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95"
-          >
-            <span>⏭️</span>
-            <span>Другой трек (без штрафа)</span>
-          </button>
-        </div>
-      </div>
 
       <!-- Спецкнопка Чемпиона в Battle Royale (когда остался 1 трек) -->
       <button
@@ -1320,44 +1233,6 @@
         </div>
       </div>
 
-      <!-- Панель счёта и настроек Викторины (видна только в режиме Угадай трек) -->
-      <div id="quiz-score-bar" class="hidden w-full max-w-[560px] bg-gradient-to-r from-violet-950/60 via-[#161a23] to-sky-950/60 border border-sky-400/35 rounded-2xl px-4 py-3 space-y-2.5 text-xs shadow-lg">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <span class="text-base">🎧</span>
-            <div>
-              <div class="font-extrabold text-sky-300">Викторина: Угадай трек на слух</div>
-              <div id="quiz-stats-text" class="text-[11px] text-slate-200 font-semibold">Счёт: 0 / 0 • Серия: 🔥 0</div>
-            </div>
-          </div>
-          <button id="quiz-reset-btn" type="button" class="px-3 py-1.5 rounded-xl bg-[#1e2430] hover:bg-sky-400 text-sky-300 hover:text-black border border-sky-400/35 font-extrabold transition active:scale-95">
-            Сбросить счёт
-          </button>
-        </div>
-
-        <!-- Настройки хардкора и авто-реролла -->
-        <div class="pt-2 border-t border-sky-400/20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-200 select-none">
-            <input type="checkbox" id="quiz-auto-reroll-cb" class="rounded accent-[#ffff64]" checked>
-            <span>Авто-реролл без превью</span>
-          </label>
-
-          <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-300 font-semibold select-none">
-            <input type="checkbox" id="quiz-short-clip-cb" class="rounded accent-[#ffff64]">
-            <span>⚡ Первые 4 сек (x2)</span>
-          </label>
-
-          <div class="flex items-center gap-1.5">
-            <span class="text-slate-400">Таймер:</span>
-            <select id="quiz-timer-select" class="bg-[#0d0f14] text-white font-bold rounded-lg px-2 py-1 border border-[#293142] focus:outline-none focus:border-sky-400">
-              <option value="0">Выкл</option>
-              <option value="15">15 сек</option>
-              <option value="30">30 сек</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
       <div class="dw-wheel-wrapper relative w-full max-w-[560px] aspect-square flex items-center justify-center select-none">
         <!-- Тултип при наведении -->
         <div id="wheel-tooltip" class="hidden fixed z-40 pointer-events-none bg-[#0d0f14]/95 border border-[#343f54] text-white px-3 py-2 rounded-xl shadow-2xl text-xs max-w-xs">
@@ -1470,15 +1345,11 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       blocks: [],
       sliceLimit: 28,
       equalBlockChances: false,
-      gameMode: 'normal',     // 'normal' | 'elimination' | 'duel' | 'quiz'
+      gameMode: 'normal',     // 'normal' | 'elimination' | 'duel'
       spinSpeed: 'normal',    // 'turbo' | 'normal' | 'suspense'
       battleTargetSize: 16,
       battleRosterIds: [],
       battleEliminatedOrder: [],
-      quizStats: { correct: 0, total: 0, streak: 0, bestStreak: 0 },
-      quizAutoReroll: true,
-      quizShortClip: false,
-      quizTimerSec: 0,
       confettiEnabled: true,
       soundEnabled: true,
       history: [],
@@ -1505,12 +1376,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
     let wheelRotation = 0;
     let isSpinning = false;
     let currentWinner = null;
-    let currentModalKind = 'normal'; // 'normal' | 'eliminated' | 'champion' | 'quiz_hidden' | 'quiz_revealed'
-    let quizAttemptsLeft = 3;
-    let quizHintLevel = 0;
-    let quizOutcome = null; // 'won' | 'lost' | null
-    let quizTimerInterval = null;
-    let quizTimeRemaining = 0;
+    let currentModalKind = 'normal'; // 'normal' | 'eliminated' | 'champion'
     let duelPair = { a: null, b: null };
     let duelModalReturnScrollY = 0;
     let previewRequestId = 0;
@@ -1590,142 +1456,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       if (t1 === t2) return true;
       if (t1.length >= 4 && t2.length >= 4 && (t1.includes(t2) || t2.includes(t1))) return true;
       return false;
-    }
-
-    // Двусторонняя фонетическая транслитерация RU <-> EN для викторины
-    function translitRuToEn(str) {
-      const map = {
-        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
-        'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
-        'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
-        'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
-        'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
-      };
-      return str.split('').map(ch => map[ch] !== undefined ? map[ch] : ch).join('');
-    }
-
-    function phoneticEnToRuSkeleton(str) {
-      return str
-        .replace(/shch/g, 'щ')
-        .replace(/sch/g, 'ш')
-        .replace(/zh/g, 'ж')
-        .replace(/ch/g, 'ч')
-        .replace(/sh/g, 'ш')
-        .replace(/th/g, 'з')
-        .replace(/ph/g, 'ф')
-        .replace(/oo/g, 'у')
-        .replace(/ee/g, 'и')
-        .replace(/ea/g, 'и')
-        .replace(/ck/g, 'к')
-        .replace(/qu/g, 'кв')
-        .replace(/yu/g, 'ю')
-        .replace(/ya/g, 'я')
-        .replace(/yo/g, 'е')
-        .replace(/x/g, 'кс')
-        .replace(/w/g, 'в')
-        .replace(/c/g, 'к')
-        .replace(/q/g, 'к')
-        .replace(/j/g, 'дж')
-        .replace(/y/g, 'и')
-        .replace(/[abdefghiklmnoprstuvz]/g, (m) => ({
-          a: 'а', b: 'б', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'и',
-          k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', r: 'р', s: 'с',
-          t: 'т', u: 'у', v: 'в', z: 'з'
-        }[m] || m));
-    }
-
-    function normalizeQuizAnswer(str) {
-      return String(str || '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
-        .replace(/\s*[\(\[]\s*(?:feat\.?|ft\.?|with|при\s+уч\.?|prod\.?|remix|acoustic|live|slowed|reverb|bonus\s+track|explicit|remastered|version|edit|ost|из\s+фильма)[^\)\]]*[\)\]]/gi, '')
-        .replace(/\s*\([^)]*\)/g, '')
-        .replace(/\s*\[[^\]]*\]/g, '')
-        .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    function levenshteinDistance(a, b) {
-      if (a === b) return 0;
-      if (!a.length) return b.length;
-      if (!b.length) return a.length;
-      const prev = new Array(b.length + 1);
-      const curr = new Array(b.length + 1);
-      for (let j = 0; j <= b.length; j++) prev[j] = j;
-      for (let i = 1; i <= a.length; i++) {
-        curr[0] = i;
-        for (let j = 1; j <= b.length; j++) {
-          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-          curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-        }
-        for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
-      }
-      return prev[b.length];
-    }
-
-    function isQuizAnswerMatch(userInput, track) {
-      const guessRaw = normalizeQuizAnswer(userInput);
-      if (!guessRaw) return false;
-
-      const guessVariants = new Set([
-        guessRaw,
-        translitRuToEn(guessRaw),
-        phoneticEnToRuSkeleton(guessRaw),
-      ]);
-
-      const rawTargets = [
-        normalizeQuizAnswer(track.cleanTitle),
-        normalizeQuizAnswer(track.displayTitle),
-      ].filter(Boolean);
-
-      const targetVariants = new Set();
-      rawTargets.forEach((t) => {
-        targetVariants.add(t);
-        targetVariants.add(translitRuToEn(t));
-        targetVariants.add(phoneticEnToRuSkeleton(t));
-      });
-
-      for (const g of guessVariants) {
-        const compactG = g.replace(/\s+/g, '');
-        if (!compactG) continue;
-        for (const t of targetVariants) {
-          const compactT = t.replace(/\s+/g, '');
-          if (!compactT) continue;
-          if (compactG === compactT) return true;
-
-          const len = compactT.length;
-          const maxTypos = len >= 12 ? 3 : len >= 7 ? 2 : len >= 4 ? 1 : 0;
-          if (maxTypos > 0 && levenshteinDistance(compactG, compactT) <= maxTypos) {
-            return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    function buildTitleMask(title) {
-      const clean = stripFeatFromTitle(title) || String(title || '').trim();
-      return clean
-        .split(/\s+/)
-        .map((word) => {
-          const chars = Array.from(word);
-          if (!chars.length) return '';
-          let revealedFirst = false;
-          return chars
-            .map((ch) => {
-              if (/[\p{L}\p{N}]/u.test(ch)) {
-                if (!revealedFirst) {
-                  revealedFirst = true;
-                  return ch.toUpperCase();
-                }
-                return '_';
-              }
-              return ch;
-            })
-            .join(' ');
-        })
-        .join('   ');
     }
 
     function nextPaletteColor() {
@@ -1935,7 +1665,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           appState = {
             ...appState,
             ...parsed,
-            quizStats: { ...appState.quizStats, ...(parsed.quizStats || {}) },
             // Миграция старых сохранений: раньше у треков могло отсутствовать
             // поле enabled. Считаем такие треки включёнными, не меняя явный false.
             blocks: Array.isArray(parsed.blocks) ? parsed.blocks.map((block) => ({
@@ -1954,7 +1683,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             battleRosterIds: Array.isArray(parsed.battleRosterIds) ? parsed.battleRosterIds : [],
             battleEliminatedOrder: Array.isArray(parsed.battleEliminatedOrder) ? parsed.battleEliminatedOrder : [],
           };
-          if (appState.gameMode === 'quiz') appState.gameMode = 'normal';
+          if (!['normal', 'elimination', 'duel'].includes(appState.gameMode)) appState.gameMode = 'normal';
         }
       } catch (e) {}
     }
@@ -2295,11 +2024,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         appState.blocks = [];
         appState.sliceLimit = Number(payload.s) || 28;
         appState.equalBlockChances = Boolean(payload.e);
-        if (['normal', 'elimination', 'duel'].includes(payload.m)) {
-          appState.gameMode = payload.m;
-        } else if (payload.m === 'quiz') {
-          appState.gameMode = 'normal';
-        }
+        appState.gameMode = ['normal', 'elimination', 'duel'].includes(payload.m) ? payload.m : 'normal';
 
         showStatusBar('Загружаем общее колесо по ссылке...', 35);
         for (const item of payload.b) {
@@ -4006,9 +3731,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           const fontSize = n <= 12 ? 13 : n <= 24 ? 11 : n <= 45 ? 9.5 : 8;
           ctx.font = `800 ${fontSize}px Inter, sans-serif`;
 
-          const label = appState.gameMode === 'quiz'
-            ? `Трек #${i + 1}`
-            : (slice.cleanTitle || slice.displayTitle || 'Трек');
+          const label = slice.cleanTitle || slice.displayTitle || 'Трек';
           const maxChars = n <= 16 ? 22 : n <= 32 ? 16 : 12;
           const shortLabel = label.length > maxChars ? label.slice(0, maxChars - 1) + '…' : label;
 
@@ -4041,10 +3764,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const idx = getSliceIndexAtPointer();
       if (idx < 0 || !wheelSlices[idx]) {
         el.textContent = '—';
-        return;
-      }
-      if (appState.gameMode === 'quiz') {
-        el.textContent = `🎧 Сектор #${idx + 1} (Скрытый трек)`;
         return;
       }
       const tr = wheelSlices[idx];
@@ -4129,14 +3848,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
     function handleSpinComplete(winner) {
       currentWinner = winner;
-
-      if (appState.gameMode === 'quiz') {
-        quizAttemptsLeft = 3;
-        quizHintLevel = 0;
-        quizOutcome = null;
-        openWinnerModal(winner, 'quiz_hidden');
-        return;
-      }
 
       if (appState.gameMode === 'duel') {
         const active = getAllActiveTracks();
@@ -4742,7 +4453,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         } catch (e) {}
       });
       stopPreviewVisualizer();
-      clearQuizTimer();
       stopEditorTrackPreview();
     }
 
@@ -4826,18 +4536,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const previewLabel = document.getElementById('winner-preview-label');
       const youtubeFallback = document.getElementById('winner-youtube-fallback');
       youtubeFallback.href = getYouTubeSearchUrl(track);
-      youtubeFallback.classList.toggle('hidden', currentModalKind === 'quiz_hidden');
-
-      const isShortClip = autoPlay && currentModalKind === 'quiz_hidden' && appState.quizShortClip;
       playerBox.classList.add('hidden');
       unavailText.classList.add('hidden');
       loadingText.classList.remove('hidden');
       playBtn.textContent = '▶';
       fillBar.style.width = '0%';
-      timeLabel.textContent = isShortClip ? '0:00 / 0:04' : '0:00 / 0:30';
-      previewLabel.textContent = isShortClip
-        ? '⚡ Короткий отрывок (4 сек)'
-        : 'Аудиопревью (30 сек)';
+      timeLabel.textContent = '0:00 / 0:30';
+      previewLabel.textContent = 'Аудиопревью (30 сек)';
 
       const url = await resolvePreviewUrlForTrack(track);
       if (reqId !== previewRequestId) return;
@@ -4851,37 +4556,18 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           winnerAudio.play().then(() => {
             playBtn.textContent = '⏸';
             startPreviewVisualizer();
-            if (currentModalKind === 'quiz_hidden') {
-              startQuizTimerIfEnabled();
-            }
-          }).catch(() => {
-            if (currentModalKind === 'quiz_hidden') {
-              startQuizTimerIfEnabled();
-            }
-          });
+          }).catch(() => {});
         }
       } else {
         playerBox.classList.add('hidden');
-        if (autoPlay && currentModalKind === 'quiz_hidden' && appState.quizAutoReroll) {
-          showToast('⏭️ Нет превью — автоматически крутим другой трек!');
-          closeWinnerModal();
-          setTimeout(() => startWheelSpin(), 250);
-          return;
-        }
-        unavailText.textContent = autoPlay
-          ? 'Аудиопревью не найдено — возьмите другой трек без штрафа или сдайтесь'
-          : 'Аудиопревью недоступно для этого трека';
+        unavailText.textContent = 'Аудиопревью недоступно для этого трека';
         unavailText.classList.remove('hidden');
-        youtubeFallback.classList.toggle('hidden', currentModalKind === 'quiz_hidden');
-        if (autoPlay && currentModalKind === 'quiz_hidden') {
-          document.getElementById('quiz-skip-btn').classList.remove('hidden');
-        }
       }
     }
 
     function openWinnerModal(track, kind = 'normal') {
       currentModalKind = kind;
-      setAlbumAtmosphere(kind === 'quiz_hidden' ? '' : track.coverUrl);
+      setAlbumAtmosphere(track.coverUrl);
       stopAllModalAudios();
 
       const modal = document.getElementById('winner-modal');
@@ -4893,19 +4579,12 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const statusBadge = document.getElementById('winner-status-badge');
       const coverImg = document.getElementById('res-cover-img');
       const coverMono = document.getElementById('res-cover-monogram');
-      const quizMystery = document.getElementById('res-quiz-mystery');
       const titleEl = document.getElementById('res-title');
       const artistsWrap = document.getElementById('res-artists-wrap');
       const artistsText = document.getElementById('res-artists-text');
       const featPill = document.getElementById('res-feat-pill');
       const albumYearEl = document.getElementById('res-album-year');
       const elimSubEl = document.getElementById('res-elimination-sub');
-      const quizTimerWrap = document.getElementById('quiz-timer-wrap');
-      const quizHintWrap = document.getElementById('quiz-hint-wrap');
-      const quizHintBtn = document.getElementById('quiz-hint-btn');
-      const quizHintText1 = document.getElementById('quiz-hint-text-1');
-      const quizHintText2 = document.getElementById('quiz-hint-text-2');
-      const quizHiddenActions = document.getElementById('quiz-hidden-actions');
       const champBtn = document.getElementById('battle-show-champion-btn');
       const stdActions = document.getElementById('winner-standard-actions');
       const removeIcon = document.getElementById('res-remove-icon');
@@ -4914,13 +4593,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const respinLabel = document.getElementById('res-respin-label');
 
       bgEl.classList.add('hidden');
-      quizMystery.classList.add('hidden');
       elimSubEl.classList.add('hidden');
-      quizTimerWrap.classList.add('hidden');
-      quizHintWrap.classList.add('hidden');
-      quizHintText1.classList.add('hidden');
-      quizHintText2.classList.add('hidden');
-      quizHiddenActions.classList.add('hidden');
       champBtn.classList.add('hidden');
       stdActions.classList.remove('hidden');
       artistsWrap.classList.remove('hidden');
@@ -4955,79 +4628,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       modal.classList.remove('hidden');
       modal.classList.add('flex');
 
-      if (kind === 'quiz_hidden') {
-        topAccent.className = 'absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-violet-500 via-sky-400 to-[#ffff64] z-10';
-        statusBadge.textContent = appState.quizShortClip ? '⚡ УГАДАЙ ЗА 4 СЕК (x2)' : '🎧 УГАДАЙ ТРЕК';
-        statusBadge.className = 'text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40';
-
-        coverImg.classList.add('hidden');
-        coverMono.classList.add('hidden');
-        quizMystery.classList.remove('hidden');
-        titleEl.textContent = '???';
-        artistsWrap.classList.add('hidden');
-        albumYearEl.textContent = 'Послушайте отрывок и впишите название трека';
-
-        quizHintWrap.classList.remove('hidden');
-        quizHintBtn.classList.remove('hidden');
-        quizHintLevel = 0;
-        quizHintText1.classList.add('hidden');
-        quizHintText2.classList.add('hidden');
-        quizHintBtn.textContent = '💡 Подсказка (1/2): артист / год';
-        quizHintBtn.onclick = (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (currentModalKind !== 'quiz_hidden') return;
-          if (quizHintLevel === 0) {
-            quizHintLevel = 1;
-            quizHintText1.classList.remove('hidden');
-            quizHintBtn.textContent = '💡 Подсказка (2/2): маска названия';
-          } else if (quizHintLevel === 1) {
-            quizHintLevel = 2;
-            quizHintText2.classList.remove('hidden');
-            quizHintBtn.classList.add('hidden');
-          }
-        };
-        const hintParts = [`Артист: ${track.fullArtists || 'неизвестен'}`];
-        if (track.releaseYear) hintParts.push(`Год: ${track.releaseYear}`);
-        if (track.albumTitle) hintParts.push(`Релиз: ${track.albumTitle}`);
-        quizHintText1.textContent = hintParts.join(' • ');
-        quizHintText2.textContent = buildTitleMask(track.cleanTitle || track.displayTitle);
-
-        quizHiddenActions.classList.remove('hidden');
-        stdActions.classList.add('hidden');
-
-        const inputEl = document.getElementById('quiz-answer-input');
-        inputEl.value = '';
-        inputEl.classList.remove('border-rose-500', 'animate-shake');
-        document.getElementById('quiz-feedback-text').classList.add('hidden');
-        document.getElementById('quiz-skip-btn').classList.add('hidden');
-        updateQuizAttemptsUI();
-
-        loadVerifiedPreviewForWinner(track, true);
-        setTimeout(() => inputEl.focus(), 120);
-        return;
-      }
-
       applyVisibleTrackInfo();
-
-      if (kind === 'quiz_revealed') {
-        if (quizOutcome === 'won') {
-          const pts = appState.quizShortClip ? '+2' : '+1';
-          topAccent.className = 'absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#1db954] via-[#ffff64] to-[#1db954] z-10';
-          statusBadge.textContent = `✅ УГАДАНО! (${pts})`;
-          statusBadge.className = 'text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#1db954]/20 text-[#1db954] border border-[#1db954]/40';
-        } else {
-          topAccent.className = 'absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-rose-500 via-orange-400 to-amber-400 z-10';
-          statusBadge.textContent = '❌ НЕ УГАДАНО';
-          statusBadge.className = 'text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40';
-        }
-
-        removeIcon.textContent = '🚫';
-        removeLabel.textContent = 'Убрать с колеса';
-        respinIcon.textContent = '🎧';
-        respinLabel.textContent = 'Следующий трек';
-        return;
-      }
 
       if (kind === 'eliminated') {
         topAccent.className = 'absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-rose-500 via-amber-500 to-rose-500 z-10';
@@ -5075,151 +4676,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       const modal = document.getElementById('winner-modal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
-    }
-
-    // =========================================================================
-    // 9. ТАЙМЕР И ЛОГИКА ВИКТОРИНЫ
-    // =========================================================================
-    function clearQuizTimer() {
-      if (quizTimerInterval) {
-        clearInterval(quizTimerInterval);
-        quizTimerInterval = null;
-      }
-    }
-
-    function startQuizTimerIfEnabled() {
-      clearQuizTimer();
-      const totalSec = Number(appState.quizTimerSec) || 0;
-      const wrap = document.getElementById('quiz-timer-wrap');
-      if (totalSec <= 0 || currentModalKind !== 'quiz_hidden') {
-        wrap.classList.add('hidden');
-        return;
-      }
-
-      wrap.classList.remove('hidden');
-      quizTimeRemaining = totalSec;
-      const textEl = document.getElementById('quiz-timer-text');
-      const barEl = document.getElementById('quiz-timer-bar');
-      textEl.textContent = `${quizTimeRemaining.toFixed(1)} сек`;
-      barEl.style.width = '100%';
-
-      const started = performance.now();
-      quizTimerInterval = setInterval(() => {
-        if (currentModalKind !== 'quiz_hidden') {
-          clearQuizTimer();
-          return;
-        }
-        const elapsed = (performance.now() - started) / 1000;
-        quizTimeRemaining = Math.max(0, totalSec - elapsed);
-        textEl.textContent = `${quizTimeRemaining.toFixed(1)} сек`;
-        barEl.style.width = `${(quizTimeRemaining / totalSec) * 100}%`;
-
-        if (quizTimeRemaining <= 0) {
-          clearQuizTimer();
-          showToast('⏱️ Время вышло!', true);
-          failQuizAttempt();
-        }
-      }, 100);
-    }
-
-    function updateQuizAttemptsUI() {
-      document.getElementById('quiz-attempts-text').textContent = `Попыток: ${quizAttemptsLeft} / 3`;
-      const filled = '❤️'.repeat(Math.max(0, quizAttemptsLeft));
-      const empty = '🤍'.repeat(Math.max(0, 3 - quizAttemptsLeft));
-      document.getElementById('quiz-attempts-hearts').textContent = filled + empty;
-    }
-
-    function revealQuizAnswer(historyTag = '🎧 Викторина') {
-      if (!currentWinner || currentModalKind !== 'quiz_hidden') return;
-      clearQuizTimer();
-      currentModalKind = 'quiz_revealed';
-      pushTrackToHistory(currentWinner, historyTag);
-      const wasPlaying = !winnerAudio.paused;
-      const curTime = winnerAudio.currentTime;
-      const curSrc = winnerAudio.src;
-
-      openWinnerModal(currentWinner, 'quiz_revealed');
-
-      if (curSrc) {
-        winnerAudio.src = curSrc;
-        document.getElementById('winner-preview-player').classList.remove('hidden');
-        document.getElementById('winner-preview-unavailable').classList.add('hidden');
-        document.getElementById('winner-preview-loading').classList.add('hidden');
-        document.getElementById('winner-preview-label').textContent = 'Аудиопревью (30 сек)';
-        const fullDur = winnerAudio.duration || 30;
-        document.getElementById('winner-preview-time').textContent = `${formatSeconds(curTime)} / ${formatSeconds(fullDur)}`;
-        document.getElementById('winner-preview-fill').style.width = `${Math.min(100, (curTime / fullDur) * 100)}%`;
-        try {
-          winnerAudio.currentTime = curTime;
-        } catch (e) {}
-        if (wasPlaying) {
-          winnerAudio.play().then(() => {
-            document.getElementById('winner-play-btn').textContent = '⏸';
-            startPreviewVisualizer();
-          }).catch(() => {});
-        }
-      }
-    }
-
-    function submitQuizAnswer() {
-      if (!currentWinner || currentModalKind !== 'quiz_hidden') return;
-      const inputEl = document.getElementById('quiz-answer-input');
-      const feedbackEl = document.getElementById('quiz-feedback-text');
-      const rawVal = inputEl.value.trim();
-
-      if (!rawVal) {
-        inputEl.classList.remove('animate-shake');
-        void inputEl.offsetWidth;
-        inputEl.classList.add('animate-shake', 'border-rose-500');
-        inputEl.focus();
-        return;
-      }
-
-      if (isQuizAnswerMatch(rawVal, currentWinner)) {
-        const bonus = appState.quizShortClip ? 2 : 1;
-        appState.quizStats.total += 1;
-        appState.quizStats.correct += bonus;
-        appState.quizStats.streak += 1;
-        if (appState.quizStats.streak > appState.quizStats.bestStreak) {
-          appState.quizStats.bestStreak = appState.quizStats.streak;
-        }
-        quizOutcome = 'won';
-        saveAppState();
-        updateModeAndSpeedUI();
-        playVictorySound(false);
-        triggerConfetti(85);
-        showToast(`🔥 Верно! +${bonus} • Серия: ${appState.quizStats.streak}`);
-        revealQuizAnswer('🎧 Угадано');
-        return;
-      }
-
-      quizAttemptsLeft -= 1;
-      updateQuizAttemptsUI();
-
-      if (quizAttemptsLeft <= 0) {
-        failQuizAttempt();
-        return;
-      }
-
-      playEliminationSound();
-      inputEl.classList.remove('animate-shake');
-      void inputEl.offsetWidth;
-      inputEl.classList.add('animate-shake', 'border-rose-500');
-      feedbackEl.textContent = `❌ Неверно, осталось попыток: ${quizAttemptsLeft}`;
-      feedbackEl.classList.remove('hidden');
-      inputEl.select();
-    }
-
-    function failQuizAttempt() {
-      if (!currentWinner || currentModalKind !== 'quiz_hidden') return;
-      appState.quizStats.total += 1;
-      appState.quizStats.streak = 0;
-      quizOutcome = 'lost';
-      saveAppState();
-      updateModeAndSpeedUI();
-      playEliminationSound();
-      showToast('Не угадано — серия сброшена', true);
-      revealQuizAnswer('🎧 Не угадано');
     }
 
     // =========================================================================
@@ -5822,18 +5278,12 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         }
       }
 
-      document.getElementById('quiz-score-bar').classList.toggle('hidden', appState.gameMode !== 'quiz');
-      document.getElementById('quiz-stats-text').textContent =
-        `Счёт: ${appState.quizStats.correct} / ${appState.quizStats.total} • Серия: 🔥 ${appState.quizStats.streak} (рекорд: ${appState.quizStats.bestStreak})`;
 
       const bigIcon = document.getElementById('big-spin-icon');
       const bigLabel = document.getElementById('big-spin-label');
       if (appState.gameMode === 'duel') {
         bigIcon.textContent = '🏆';
         bigLabel.textContent = 'ЗАПУСТИТЬ ДУЭЛЬ 1v1';
-      } else if (appState.gameMode === 'quiz') {
-        bigIcon.textContent = '🎧';
-        bigLabel.textContent = 'ЗАГАДАТЬ ТРЕК';
       } else if (appState.gameMode === 'elimination') {
         bigIcon.textContent = '⚔️';
         bigLabel.textContent = 'КРУТИТЬ НА ВЫБЫВАНИЕ';
@@ -6010,7 +5460,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
           'winner-play-btn': () => {
             if (!winnerAudio.src) return;
             if (winnerAudio.paused) {
-              if (currentModalKind === 'quiz_hidden' && appState.quizShortClip && winnerAudio.currentTime >= 4) winnerAudio.currentTime = 0;
               winnerAudio.play().then(() => {
                 button.textContent = '⏸';
                 startPreviewVisualizer();
@@ -6021,9 +5470,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
               stopPreviewVisualizer();
             }
           },
-          'quiz-submit-btn': () => submitQuizAnswer(),
-          'quiz-giveup-btn': () => failQuizAttempt(),
-          'quiz-skip-btn': () => { closeWinnerModal(); startWheelSpin(); },
           'battle-show-champion-btn': () => {
             const remaining = getAllActiveTracks();
             if (remaining.length === 1) {
@@ -6076,9 +5522,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       document.getElementById('confetti-icon').textContent = appState.confettiEnabled ? '🎉' : '🚫';
       document.getElementById('sound-icon').textContent = appState.soundEnabled ? '🔊' : '🔇';
       document.getElementById('equal-chances-checkbox').checked = appState.equalBlockChances;
-      document.getElementById('quiz-auto-reroll-cb').checked = appState.quizAutoReroll;
-      document.getElementById('quiz-short-clip-cb').checked = appState.quizShortClip;
-      document.getElementById('quiz-timer-select').value = String(appState.quizTimerSec || 0);
 
       // Фильтры импорта сохраняются и применяются только к будущим загрузкам.
       ['filter-remixes', 'filter-live', 'filter-instrumentals', 'filter-skits', 'import-year-from', 'import-year-to']
@@ -6225,9 +5668,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       // Режимы игры и скорость
-      // В интерфейсе доступны только три режима. Старый mode-quiz-btn удалён,
-      // поэтому его нельзя искать при инициализации: null.addEventListener
-      // обрывал весь initApp и оставлял остальные кнопки без обработчиков.
+      // В интерфейсе доступны три режима.
       ['normal', 'elimination', 'duel'].forEach((mode) => {
         const modeButton = document.getElementById(`mode-${mode}-btn`);
         if (!modeButton) return;
@@ -6244,26 +5685,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       // Обработчики скорости уже подключены в начале initApp().
-
-      // Настройки викторины
-      document.getElementById('quiz-auto-reroll-cb').addEventListener('change', (e) => {
-        appState.quizAutoReroll = e.target.checked;
-        saveAppState();
-      });
-      document.getElementById('quiz-short-clip-cb').addEventListener('change', (e) => {
-        appState.quizShortClip = e.target.checked;
-        saveAppState();
-      });
-      document.getElementById('quiz-timer-select').addEventListener('change', (e) => {
-        appState.quizTimerSec = Number(e.target.value) || 0;
-        saveAppState();
-      });
-      document.getElementById('quiz-reset-btn').addEventListener('click', () => {
-        appState.quizStats = { correct: 0, total: 0, streak: 0, bestStreak: 0 };
-        saveAppState();
-        updateModeAndSpeedUI();
-        showToast('Счёт викторины сброшен');
-      });
 
       document.getElementById('battle-reset-btn').addEventListener('click', resetCurrentBattleRoster);
       document.getElementById('duel-reset-btn').addEventListener('click', resetCurrentBattleRoster);
@@ -6376,12 +5797,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         const idx = Math.floor(angle / (twoPi / wheelSlices.length)) % wheelSlices.length;
         const tr = wheelSlices[idx];        if (!tr) return;
 
-        document.getElementById('tooltip-title').textContent = appState.gameMode === 'quiz'
-          ? `🎧 Сектор #${idx + 1}`
-          : (tr.cleanTitle || tr.displayTitle);
-        document.getElementById('tooltip-artists').textContent = appState.gameMode === 'quiz'
-          ? 'Нажмите, чтобы крутить'
-          : tr.fullArtists;
+        document.getElementById('tooltip-title').textContent = tr.cleanTitle || tr.displayTitle;
+        document.getElementById('tooltip-artists').textContent = tr.fullArtists;
 
         tooltip.style.left = `${Math.min(window.innerWidth - 220, e.clientX + 14)}px`;
         tooltip.style.top = `${Math.max(10, e.clientY - 46)}px`;
@@ -6398,9 +5815,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       playBtn.addEventListener('click', () => {
         if (!winnerAudio.src) return;
         if (winnerAudio.paused) {
-          if (currentModalKind === 'quiz_hidden' && appState.quizShortClip && winnerAudio.currentTime >= 4) {
-            winnerAudio.currentTime = 0;
-          }
           winnerAudio.play().then(() => {
             playBtn.textContent = '⏸';
             startPreviewVisualizer();
@@ -6413,18 +5827,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       winnerAudio.addEventListener('timeupdate', () => {
-        const isShortClip = currentModalKind === 'quiz_hidden' && appState.quizShortClip;
-        const dur = isShortClip ? 4 : (winnerAudio.duration || 30);
+        const dur = winnerAudio.duration || 30;
         const cur = winnerAudio.currentTime || 0;
-        if (isShortClip && cur >= 4) {
-          winnerAudio.pause();
-          winnerAudio.currentTime = 0;
-          playBtn.textContent = '▶';
-          fillBar.style.width = '0%';
-          timeLabel.textContent = '0:00 / 0:04';
-          stopPreviewVisualizer();
-          return;
-        }
         const pct = Math.min(100, (cur / dur) * 100);
         fillBar.style.width = `${pct}%`;
         timeLabel.textContent = `${formatSeconds(cur)} / ${formatSeconds(dur)}`;
@@ -6437,8 +5841,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       trackBar.addEventListener('click', (e) => {
         if (!winnerAudio.duration) return;
-        const isShortClip = currentModalKind === 'quiz_hidden' && appState.quizShortClip;
-        const maxDur = isShortClip ? Math.min(4, winnerAudio.duration) : winnerAudio.duration;
+        const maxDur = winnerAudio.duration;
         const rect = trackBar.getBoundingClientRect();
         const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         winnerAudio.currentTime = ratio * maxDur;
@@ -6446,24 +5849,6 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
 
       // Кнопки модалки победителя / викторины
       document.getElementById('close-winner-modal').addEventListener('click', closeWinnerModal);
-
-      document.getElementById('quiz-submit-btn').addEventListener('click', submitQuizAnswer);
-      const quizAnswerInput = document.getElementById('quiz-answer-input');
-      quizAnswerInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          submitQuizAnswer();
-        }
-      });
-      quizAnswerInput.addEventListener('input', () => {
-        quizAnswerInput.classList.remove('border-rose-500');
-      });
-
-      document.getElementById('quiz-giveup-btn').addEventListener('click', failQuizAttempt);
-      document.getElementById('quiz-skip-btn').addEventListener('click', () => {
-        closeWinnerModal();
-        startWheelSpin();
-      });
 
       document.getElementById('battle-show-champion-btn').addEventListener('click', () => {
         const rem = getAllActiveTracks();
