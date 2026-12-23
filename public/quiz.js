@@ -92,6 +92,7 @@ function renderQuizHints() {
   const track = quizState.currentTrack;
   const count = quizState.hintsUsed;
   document.getElementById('quiz-hint-count').textContent = count + '/3';
+  document.getElementById('quiz-hint-btn').disabled = count >= 3;
   if (!count || !track) { wrap.classList.add('hidden'); return; }
   const hints = [];
   if (count >= 1) hints.push('<div>🎤 Исполнитель: <strong>' + escapeHtml(track.primaryArtist || track.fullArtists || 'Неизвестен') + '</strong></div>');
