@@ -1254,6 +1254,9 @@ test('quiz mode autocomplete is restricted to active tracks in the current wheel
   await expect(page.locator('#quiz-panel')).toBeVisible();
   await expect(page.locator('#dw-wheel-wrapper')).toBeHidden();
   await expect(page.locator('#quiz-pool-count')).toContainText('2');
+  // Autocomplete belongs to an active answer round; expose that panel directly so this test
+  // stays independent of Apple Music preview availability and focuses on wheel-only filtering.
+  await page.locator('#quiz-round').evaluate(element => element.classList.remove('hidden'));
   await page.locator('#quiz-answer-input').fill('Fir');
   await expect(page.locator('#quiz-suggestions')).toBeVisible();
   await expect(page.locator('#quiz-suggestions')).toContainText('First Track');
