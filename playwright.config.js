@@ -12,6 +12,7 @@ module.exports = defineConfig({
   expect: { timeout: 7_000 },
   use: {
     baseURL: 'http://127.0.0.1:8787',
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure'
