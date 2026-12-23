@@ -412,6 +412,7 @@
   <audio id="duel-audio-a" preload="none" crossorigin="anonymous"></audio>
   <audio id="duel-audio-b" preload="none" crossorigin="anonymous"></audio>
   <audio id="editor-preview-audio" preload="none" crossorigin="anonymous"></audio>
+  <audio id="quiz-audio" preload="auto" crossorigin="anonymous"></audio>
 
   <!-- Уведомление-тост -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300 bg-[#1e2430] border border-[#343f54] text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium max-w-[92vw]">
@@ -1048,7 +1049,7 @@
             <span id="mode-desc-badge" class="text-[10px] sm:text-[11px] font-semibold text-slate-400">Классический рандом</span>
           </div>
 
-          <div class="grid grid-cols-3 bg-[#0d0f14] p-1 rounded-xl border border-[#293142] gap-1">
+          <div class="grid grid-cols-2 sm:grid-cols-4 bg-[#0d0f14] p-1 rounded-xl border border-[#293142] gap-1">
             <button
               id="mode-normal-btn"
               type="button"
@@ -1072,6 +1073,9 @@
             >
               <span>🏆</span>
               <span>Дуэли 1v1</span>
+            </button>
+            <button id="mode-quiz-btn" type="button" aria-label="Режим викторины" class="py-2 px-1 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 text-slate-300 hover:text-white">
+              <span>🧠</span><span>Викторина</span>
             </button>
           </div>
         </div>
@@ -1260,7 +1264,20 @@
         </div>
       </div>
 
-      <div class="dw-wheel-wrapper relative w-full max-w-[560px] aspect-square flex items-center justify-center select-none">
+      <div id="quiz-panel" class="hidden w-full max-w-[560px] bg-[#10141d] border border-violet-400/25 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4">
+        <div class="flex items-start justify-between gap-3"><div><div class="text-[10px] uppercase tracking-[2px] font-black text-violet-300">DISCO QUIZ</div><h3 class="text-lg sm:text-xl font-black text-white mt-1">Угадай песню по фрагменту</h3><p class="text-xs text-slate-400 mt-1">Вопросы только по активным трекам из твоего колеса.</p></div><div class="shrink-0 rounded-xl bg-violet-400/10 border border-violet-300/20 px-3 py-2 text-right"><div class="text-[10px] text-violet-200">ОЧКИ</div><strong id="quiz-score" class="text-xl text-white tabular-nums">0</strong></div></div>
+        <div id="quiz-idle" class="rounded-2xl border border-[#293142] bg-[#171d29] p-4 text-center space-y-3"><div class="text-4xl">🎧</div><p class="text-sm font-bold text-white">Проверь, насколько хорошо ты знаешь свою музыку</p><p class="text-xs text-slate-400">Слушай короткий отрывок, вводи название и открывай подсказки, если застрял.</p><button id="quiz-start-btn" type="button" class="w-full rounded-xl bg-violet-400 hover:bg-violet-300 text-[#100d19] font-black py-3 px-4 transition">Начать викторину</button><p id="quiz-pool-count" class="text-[11px] text-slate-500">Треки берутся из текущего колеса.</p></div>
+        <div id="quiz-loading" class="hidden rounded-2xl border border-[#293142] bg-[#171d29] p-5 text-center"><div class="text-2xl animate-pulse">♫</div><p id="quiz-loading-text" class="text-sm text-slate-300 mt-2">Подбираем фрагмент...</p></div>
+        <div id="quiz-round" class="hidden space-y-4">
+          <div class="flex items-center justify-between gap-2 text-xs"><span id="quiz-round-label" class="font-bold text-violet-200">Раунд 1</span><span id="quiz-progress-label" class="text-slate-400">1 / 1</span></div>
+          <div class="rounded-2xl bg-gradient-to-br from-violet-500/15 via-[#171d29] to-cyan-500/10 border border-violet-300/20 p-4 text-center space-y-3"><div class="mx-auto w-24 h-24 rounded-2xl bg-[#252b3a] overflow-hidden border border-white/10 flex items-center justify-center"><span id="quiz-cover-placeholder" class="text-3xl">🎵</span><img id="quiz-cover" class="hidden w-full h-full object-cover" alt="Обложка трека"></div><div><div class="text-[10px] font-black tracking-[2px] text-violet-200">УЗНАЙ ЭТОТ ТРЕК</div><p class="text-xs text-slate-400 mt-1">Фрагмент длится 8 секунд. Можно переслушать.</p></div><div class="flex flex-wrap justify-center gap-2"><button id="quiz-play-btn" type="button" class="rounded-xl bg-violet-400 hover:bg-violet-300 text-[#100d19] font-black text-xs px-4 py-2.5">▶ Слушать фрагмент</button><button id="quiz-replay-btn" type="button" class="rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs px-3 py-2.5">↻ Ещё раз</button></div><p id="quiz-audio-status" class="text-[11px] text-slate-500" aria-live="polite">Фрагмент готов · 8 секунд</p></div>
+          <form id="quiz-answer-form" class="space-y-2" autocomplete="off"><label for="quiz-answer-input" class="block text-xs font-extrabold text-white">Как называется песня?</label><div class="relative"><input id="quiz-answer-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Начни вводить название..." class="w-full rounded-xl bg-[#090c12] border border-[#384158] text-white text-sm px-4 py-3 outline-none focus:border-violet-300" aria-autocomplete="list" aria-controls="quiz-suggestions" aria-expanded="false"><div id="quiz-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto rounded-xl border border-violet-300/30 bg-[#10141d] shadow-2xl" role="listbox" aria-label="Совпадения из текущего колеса"></div></div><div class="flex gap-2"><button id="quiz-submit-btn" type="submit" class="flex-1 rounded-xl bg-[#1db954] hover:bg-[#22d360] text-black font-black text-sm py-3">Ответить</button><button id="quiz-hint-btn" type="button" class="rounded-xl bg-amber-300/10 border border-amber-300/25 text-amber-200 font-bold text-xs px-3 py-2">💡 Подсказка <span id="quiz-hint-count">0/3</span></button></div></form>
+          <div id="quiz-hints" class="hidden rounded-xl bg-amber-300/5 border border-amber-300/15 p-3 space-y-1 text-xs text-amber-100" aria-live="polite"></div><div id="quiz-feedback" class="hidden rounded-xl border p-3 text-sm" aria-live="polite"></div><div class="flex flex-wrap items-center justify-between gap-2"><button id="quiz-reveal-btn" type="button" class="text-xs text-slate-400 hover:text-white underline">Сдаться и показать ответ</button><button id="quiz-next-btn" type="button" class="hidden rounded-xl bg-violet-400 hover:bg-violet-300 text-[#100d19] font-black text-xs px-4 py-2.5">Следующий трек →</button></div>
+        </div>
+        <div id="quiz-finished" class="hidden rounded-2xl border border-emerald-300/20 bg-emerald-300/5 p-5 text-center space-y-3"><div class="text-4xl">🏆</div><h4 class="text-lg font-black text-white">Колесо пройдено!</h4><p id="quiz-final-score" class="text-sm text-slate-300">Итог: 0 очков</p><button id="quiz-restart-btn" type="button" class="w-full rounded-xl bg-violet-400 hover:bg-violet-300 text-[#100d19] font-black py-3">Сыграть ещё раз</button></div>
+      </div>
+
+      <div id="dw-wheel-wrapper" class="dw-wheel-wrapper relative w-full max-w-[560px] aspect-square flex items-center justify-center select-none">
         <!-- Тултип при наведении -->
         <div id="wheel-tooltip" class="hidden fixed z-40 pointer-events-none bg-[#0d0f14]/95 border border-[#343f54] text-white px-3 py-2 rounded-xl shadow-2xl text-xs max-w-xs">
           <div id="tooltip-title" class="font-extrabold text-[#ffff64] truncate"></div>
@@ -1297,13 +1314,13 @@
       </div>
 
       <!-- Живая строка под стрелкой -->
-      <div class="dw-pointer-status w-full max-w-[560px] px-3.5 py-2.5 rounded-2xl bg-[#161a23] border border-[#293142] flex items-center justify-between gap-2 text-xs shadow-lg">
+      <div id="dw-pointer-status" class="dw-pointer-status w-full max-w-[560px] px-3.5 py-2.5 rounded-2xl bg-[#161a23] border border-[#293142] flex items-center justify-between gap-2 text-xs shadow-lg">
         <span class="text-slate-400 font-semibold shrink-0">Сейчас под стрелкой:</span>
         <span id="pointer-live-text" class="font-extrabold text-white truncate text-right">—</span>
       </div>
 
       <!-- Кнопки запуска и обновления колеса -->
-      <div class="dw-spin-actions w-full max-w-[560px] flex gap-2.5">
+      <div id="dw-spin-actions" class="dw-spin-actions w-full max-w-[560px] flex gap-2.5">
         <button
           id="big-spin-btn"
           type="button"
@@ -1325,7 +1342,7 @@
       </div>
 
       <!-- История выпадений -->
-      <div class="dw-history-panel w-full max-w-[560px] bg-[#161a23] border border-[#293142] rounded-2xl p-4 shadow-xl">
+      <div id="dw-history-panel" class="dw-history-panel w-full max-w-[560px] bg-[#161a23] border border-[#293142] rounded-2xl p-4 shadow-xl">
         <div class="flex items-center justify-between gap-2 mb-3">
           <div class="flex items-center gap-2">
             <h3 class="text-sm font-extrabold text-white">История выпадений</h3>
@@ -1344,6 +1361,7 @@
     </section>
   </main>
 
+  <script src="/quiz.js"></script>
   <script>
     // =========================================================================
     // 1. КОНСТАНТЫ И СОСТОЯНИЕ ПРИЛОЖЕНИЯ
@@ -1372,7 +1390,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       blocks: [],
       sliceLimit: 28,
       equalBlockChances: false,
-      gameMode: 'normal',     // 'normal' | 'elimination' | 'duel'
+      gameMode: 'normal',     // 'normal' | 'elimination' | 'duel' | 'quiz'
       spinSpeed: 'normal',    // 'turbo' | 'normal' | 'suspense'
       battleTargetSize: 16,
       battleRosterIds: [],
@@ -1710,7 +1728,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             battleRosterIds: Array.isArray(parsed.battleRosterIds) ? parsed.battleRosterIds : [],
             battleEliminatedOrder: Array.isArray(parsed.battleEliminatedOrder) ? parsed.battleEliminatedOrder : [],
           };
-          if (!['normal', 'elimination', 'duel'].includes(appState.gameMode)) appState.gameMode = 'normal';
+          if (!['normal', 'elimination', 'duel', 'quiz'].includes(appState.gameMode)) appState.gameMode = 'normal';
         }
       } catch (e) {}
     }
@@ -1785,7 +1803,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         blocks,
         sliceLimit: Math.max(2, Math.min(250, Math.round(Number(raw.sliceLimit) || 28))),
         equalBlockChances: raw.equalBlockChances === true,
-        gameMode: ['normal', 'elimination', 'duel'].includes(raw.gameMode) ? raw.gameMode : 'normal',
+        gameMode: ['normal', 'elimination', 'duel', 'quiz'].includes(raw.gameMode) ? raw.gameMode : 'normal',
         spinSpeed: ['turbo', 'normal', 'suspense'].includes(raw.spinSpeed) ? raw.spinSpeed : 'normal',
         battleTargetSize: Math.max(2, Math.min(250, Math.round(Number(raw.battleTargetSize) || 16))),
         battleRosterIds: Array.isArray(raw.battleRosterIds) ? raw.battleRosterIds.map(v => safeText(v, 100)).filter(Boolean).slice(0, 5000) : [],
@@ -2051,7 +2069,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         appState.blocks = [];
         appState.sliceLimit = Number(payload.s) || 28;
         appState.equalBlockChances = Boolean(payload.e);
-        appState.gameMode = ['normal', 'elimination', 'duel'].includes(payload.m) ? payload.m : 'normal';
+        appState.gameMode = ['normal', 'elimination', 'duel', 'quiz'].includes(payload.m) ? payload.m : 'normal';
 
         showStatusBar('Загружаем общее колесо по ссылке...', 35);
         for (const item of payload.b) {
@@ -5233,6 +5251,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         normal: { btn: 'mode-normal-btn', desc: 'Классический рандом', activeClass: 'bg-[#1db954] text-black shadow font-extrabold' },
         elimination: { btn: 'mode-elimination-btn', desc: 'Выбывание до чемпиона', activeClass: 'bg-amber-400 text-black shadow font-extrabold' },
         duel: { btn: 'mode-duel-btn', desc: 'Турнирные дуэли 1 на 1', activeClass: 'bg-[#ffff64] text-black shadow font-extrabold' },
+        quiz: { btn: 'mode-quiz-btn', desc: 'Угадай песню по отрывку', activeClass: 'bg-violet-400 text-[#100d19] shadow font-extrabold' },
       };
 
       Object.entries(modes).forEach(([key, cfg]) => {
@@ -5292,6 +5311,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       }
 
       const isDuelMode = appState.gameMode === 'duel';
+      updateQuizModeVisibility();
       document.getElementById('duel-status-bar').classList.toggle('hidden', !isDuelMode);
       if (isDuelMode) {
         ensureBattleRosterInitialized();
@@ -5314,6 +5334,9 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       } else if (appState.gameMode === 'elimination') {
         bigIcon.textContent = '⚔️';
         bigLabel.textContent = 'КРУТИТЬ НА ВЫБЫВАНИЕ';
+      } else if (appState.gameMode === 'quiz') {
+        bigIcon.textContent = '🧠';
+        bigLabel.textContent = 'УГАДАЙ ПЕСНЮ';
       } else {
         bigIcon.textContent = '🎲';
         bigLabel.textContent = 'КРУТИТЬ КОЛЕСО';
@@ -5328,7 +5351,7 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
             block.tracks.some(track => track.enabled && !track.excluded))) {
         buildWheelSlices();
       }
-      const disabled = isSpinning || wheelSlices.length === 0;
+      const disabled = isSpinning || wheelSlices.length === 0 || appState.gameMode === 'quiz';
       document.getElementById('hub-spin-btn').disabled = disabled;
       document.getElementById('big-spin-btn').disabled = disabled;
       document.getElementById('reshuffle-sectors-btn').disabled = disabled;
@@ -5695,12 +5718,13 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
       });
 
       // Режимы игры и скорость
-      // В интерфейсе доступны три режима.
-      ['normal', 'elimination', 'duel'].forEach((mode) => {
+      // В интерфейсе доступны четыре режима.
+      ['normal', 'elimination', 'duel', 'quiz'].forEach((mode) => {
         const modeButton = document.getElementById(`mode-${mode}-btn`);
         if (!modeButton) return;
         modeButton.addEventListener('click', () => {
           appState.gameMode = mode;
+          if (mode !== 'quiz') resetQuizSession();
           if (mode === 'elimination' || mode === 'duel') {
             ensureBattleRosterInitialized();
           }
@@ -5734,6 +5758,8 @@ const NON_SONG_PATTERN = /(\btracklist\b|\balbum\s*art\b|\bcover\s*art\b|\bcredi
         });
       });
       document.getElementById('restore-all-excluded-btn').addEventListener('click', restoreAllExcludedTracks);
+
+      bindQuizControls();
 
       // Настройка точного количества треков в Battle Royale и открытие сетки
       document.getElementById('battle-apply-size-btn').addEventListener('click', () => {

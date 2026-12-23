@@ -58,5 +58,5 @@ Spotify and Apple Music playlist export is not included yet; the current JSON tr
 
 ## Notes
 
-- The quiz mode and one-click artist starter suggestions have been removed.
+- The quiz mode is available again: it uses short Apple Music previews, a shuffled deck of active wheel tracks, three progressive hints, scoring, and answer autocomplete limited to active tracks in the current wheel. Tracks without an available Apple preview are skipped. One-click artist starter suggestions remain removed.
 - Genius search uses the app's existing browser-side request/proxy fallback. Availability of third-party proxy services is outside this repository's control.

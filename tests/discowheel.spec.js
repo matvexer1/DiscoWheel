@@ -1244,3 +1244,28 @@ test('interface can be switched to English, survives a reload and switches back'
 
   expect(pageErrors).toEqual([]);
 });
+
+
+test('quiz mode autocomplete is restricted to active tracks in the current wheel', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addManualTrack(page, 'Test Artist', 'First Track');
+  await addManualTrack(page, 'Other Artist', 'Second Song');
+  await page.locator('#mode-quiz-btn').click();
+  await expect(page.locator('#quiz-panel')).toBeVisible();
+  await expect(page.locator('#dw-wheel-wrapper')).toBeHidden();
+  await expect(page.locator('#quiz-pool-count')).toContainText('2');
+  // Autocomplete belongs to an active answer round; expose that panel directly so this test
+  // stays independent of Apple Music preview availability and focuses on wheel-only filtering.
+  await page.locator('#quiz-round').evaluate(element => element.classList.remove('hidden'));
+  await page.locator('#quiz-answer-input').fill('Fir');
+  await expect(page.locator('#quiz-suggestions')).toBeVisible();
+  await expect(page.locator('#quiz-suggestions')).toContainText('First Track');
+  await expect(page.locator('#quiz-suggestions')).not.toContainText('Second Song');
+  await page.locator('#quiz-suggestions [data-quiz-suggestion="0"]').click();
+  await expect(page.locator('#quiz-answer-input')).toHaveValue('First Track');
+  await expect(page.locator('#quiz-suggestions')).toBeHidden();
+  await page.locator('#mode-normal-btn').click();
+  await expect(page.locator('#quiz-panel')).toBeHidden();
+  await expect(page.locator('#dw-wheel-wrapper')).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
