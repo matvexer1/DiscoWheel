@@ -1270,22 +1270,115 @@ test('quiz mode autocomplete is restricted to active tracks in the current wheel
   expect(pageErrors).toEqual([]);
 });
 
-test('blitz asks questions about wheel tracks and stores a record', async ({ page }) => {
+async function addSixDistinctTracks(page) {
+  const tracks = [
+    ['Artist One', 'Alpha Song'],
+    ['Artist Two', 'Beta Song'],
+    ['Artist Three', 'Gamma Song'],
+    ['Artist Four', 'Delta Song'],
+    ['Artist Five', 'Epsilon Song'],
+    ['Artist Six', 'Zeta Song']
+  ];
+  for (const [artist, title] of tracks) await addManualTrack(page, artist, title);
+}
+
+async function makeGameQuestionsDeterministic(page) {
+  // The game shuffles with Math.random; stable ordering makes the first answer correct.
+  await page.evaluate(() => { Math.random = () => 0; });
+}
+
+async function attachAlbumMetadata(page, metadata) {
+  await page.evaluate((items) => {
+    const key = 'discowheel_state_v4';
+    const state = JSON.parse(localStorage.getItem(key) || '{}');
+    const tracks = (state.blocks || []).flatMap((block) => block.tracks || []);
+    if (tracks.length < items.length) throw new Error('Not enough saved tracks for album test.');
+    items.forEach((item, index) => Object.assign(tracks[index], item));
+    localStorage.setItem(key, JSON.stringify(state));
+  }, metadata);
+  await page.reload();
+}
+
+test('guess album keeps same-named albums from different artists separate', async ({ page }) => {
   const pageErrors = await preparePage(page);
-  await addManualTrack(page, 'First Artist', 'Alpha Song');
-  await addManualTrack(page, 'Second Artist', 'Beta Song');
+  await addManualTrack(page, 'Artist One', 'Alpha Song');
+  await addManualTrack(page, 'Artist Two', 'Beta Song');
+  await addManualTrack(page, 'Artist Three', 'Gamma Song');
+  await attachAlbumMetadata(page, [
+    { albumTitle: 'Echo', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', releaseYear: '2010' },
+    { albumTitle: 'Echo', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', releaseYear: '2011' },
+    { albumTitle: 'Other Side', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAACADs=', releaseYear: '2012' }
+  ]);
+  await makeGameQuestionsDeterministic(page);
 
   await page.locator('#games-open-btn').click();
-  await expect(page.locator('#dwg-album')).toBeDisabled();
-  await page.locator('#dwg-blitz').click();
-  for (let i = 0; i < 10; i++) {
+  await expect(page.locator('#dwg-album')).toBeEnabled();
+  await page.locator('#dwg-album').click();
+  await expect(page.locator('#dwg img')).toBeVisible();
+
+  const options = page.locator('#dwg button[value]');
+  await expect(options).toHaveCount(3);
+  const labels = await options.allTextContents();
+  expect(labels).toContain('Artist One — Echo');
+  expect(labels).toContain('Artist Two — Echo');
+
+  for (let round = 0; round < 3; round++) {
     await page.locator('#dwg button[value]').first().click();
-    const next = page.locator('#dwg-next');
-    await next.click();
-    if (await page.getByText('Результат:').isVisible()) break;
+    await expect(page.locator('#dwg-next')).toBeVisible();
+    await page.locator('#dwg-next').click();
   }
+
+  await expect(page.locator('#dwg h3')).toContainText('Результат: 300');
+  await expect(page.locator('#dwg')).toContainText('Угадано альбомов: 3/3');
+  const records = await page.evaluate(() => JSON.parse(localStorage.getItem('discowheel_records') || '{}'));
+  expect(records.album).toBe(300);
+  expect(pageErrors).toEqual([]);
+});
+
+test('blitz always runs exactly ten unique questions and stores a record', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addSixDistinctTracks(page);
+  await makeGameQuestionsDeterministic(page);
+
+  await page.locator('#games-open-btn').click();
+  await expect(page.locator('#dwg-blitz')).toBeEnabled();
+  await page.locator('#dwg-blitz').click();
+
+  for (let round = 1; round <= 10; round++) {
+    await expect(page.locator('#dwg h3')).toContainText(round + '/10');
+    await page.locator('#dwg button[value]').first().click();
+    await page.locator('#dwg-next').click();
+  }
+
   await expect(page.locator('#dwg h3')).toContainText('Результат');
+  await expect(page.locator('#dwg')).toContainText('Правильных: 10/10');
+  const records = await page.evaluate(() => JSON.parse(localStorage.getItem('discowheel_records') || '{}'));
+  expect(records.blitz).toBeGreaterThan(0);
   await page.locator('#dwg-close').click();
   await expect(page.locator('#dwg')).toBeHidden();
+  expect(pageErrors).toEqual([]);
+});
+
+test('survival game advances on correct answers and saves the best streak', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addSixDistinctTracks(page);
+  await makeGameQuestionsDeterministic(page);
+
+  await page.locator('#games-open-btn').click();
+  await expect(page.locator('#dwg-survival')).toBeEnabled();
+  await page.locator('#dwg-survival').click();
+
+  // Six distinct artists and titles provide twelve unique questions.
+  for (let round = 0; round < 12; round++) {
+    await page.locator('#dwg button[value]').first().click();
+    await expect(page.locator('#dwg-next')).toBeVisible();
+    await expect(page.locator('#dwg-next')).toHaveText('Дальше');
+    await page.locator('#dwg-next').click();
+  }
+
+  await expect(page.locator('#dwg h3')).toContainText('Результат');
+  await expect(page.locator('#dwg')).toContainText('Правильных: 12/12');
+  const records = await page.evaluate(() => JSON.parse(localStorage.getItem('discowheel_records') || '{}'));
+  expect(records.survival).toBe(12);
   expect(pageErrors).toEqual([]);
 });
