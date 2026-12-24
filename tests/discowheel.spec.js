@@ -1274,3 +1274,23 @@ test('quiz suggests only wheel tracks and accepts the right answer', async ({ pa
   await expect(page.locator('#dwq')).toBeHidden();
   expect(pageErrors).toEqual([]);
 });
+
+test('blitz asks questions about wheel tracks and stores a record', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addManualTrack(page, 'First Artist', 'Alpha Song');
+  await addManualTrack(page, 'Second Artist', 'Beta Song');
+
+  await page.locator('#games-open-btn').click();
+  await expect(page.locator('#dwg-album')).toBeDisabled();
+  await page.locator('#dwg-blitz').click();
+  for (let i = 0; i < 10; i++) {
+    await page.locator('#dwg button[value]').first().click();
+    const next = page.locator('#dwg-next');
+    await next.click();
+    if (await page.getByText('Результат:').isVisible()) break;
+  }
+  await expect(page.locator('#dwg h3')).toContainText('Результат');
+  await page.locator('#dwg-close').click();
+  await expect(page.locator('#dwg')).toBeHidden();
+  expect(pageErrors).toEqual([]);
+});

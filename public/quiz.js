@@ -44,7 +44,7 @@
     ui.setAttribute('aria-modal', 'true');
     ui.innerHTML = `<div class="box">
       <div class="row"><b id="dwq-score"></b><button id="dwq-close" type="button">✕</button></div>
-      <p id="dwq-status" class="muted" aria-live="polite"></p>
+      <select id="dwq-level"></select><p id="dwq-status" class="muted" aria-live="polite"></p>
       <div class="row"><button id="dwq-play" type="button" class="main"></button><button id="dwq-more" type="button"></button></div>
       <div id="dwq-hints" class="hints"></div>
       <div id="dwq-guess"><input id="dwq-input" autocomplete="off" role="combobox" aria-controls="dwq-list">
@@ -53,6 +53,10 @@
       <div class="row" style="margin-top:12px"><button id="dwq-give" type="button"></button><button id="dwq-next" type="button" class="main"></button></div>
     </div>`;
     document.body.appendChild(ui);
+    [[2, 'Легко: от 10 сек', 'Easy: from 10 s'], [1, 'Нормально: от 5 сек', 'Normal: from 5 s'], [0, 'Сложно: от 2 сек', 'Hard: from 2 s']]
+      .forEach(([value, ru, en]) => el('level').add(new Option(t(ru, en), value)));
+    el('level').value = '1';
+    el('level').onchange = () => { if (current && !done) { step = Number(el('level').value); render(); play(); } };
     el('close').onclick = close;
     el('play').onclick = play;
     el('more').onclick = more;
@@ -100,7 +104,7 @@
   async function next() {
     stop();
     const mine = ++round;
-    current = null; step = 0; done = false;
+    current = null; step = Number(el('level').value); done = false;
     el('input').value = ''; el('list').innerHTML = ''; el('result').innerHTML = '';
     el('guess').hidden = false;
     el('input').placeholder = t('Начни писать название…', 'Start typing the title…');
@@ -141,7 +145,7 @@
     el('give').disabled = !current;
     const hints = [];
     if (current && step >= 1) hints.push(t('Исполнитель: ', 'Artist: ') + artistOf(current));
-    if (current && step >= 2) hints.push(t('Альбом: ', 'Album: ') + (current.albumName || current.album || current.blockName || '—'));
+    if (current && step >= 2) hints.push(t('Альбом: ', 'Album: ') + (current.albumTitle || current.blockName || '—'));
     if (current && step >= 3) hints.push(t('Название: ', 'Title: ') + titleOf(current).replace(/(?<=[\p{L}\p{N}])[\p{L}\p{N}]/gu, '•'));
     el('hints').textContent = '';
     hints.forEach((h) => el('hints').appendChild(Object.assign(document.createElement('div'), { textContent: h })));
