@@ -1244,3 +1244,33 @@ test('interface can be switched to English, survives a reload and switches back'
 
   expect(pageErrors).toEqual([]);
 });
+
+test('quiz suggests only wheel tracks and accepts the right answer', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addManualTrack(page, 'Test Artist', 'Alpha Song');
+  await addManualTrack(page, 'Test Artist', 'Alpine Road');
+  await page.evaluate(() => {
+    window.resolvePreviewUrlForTrack = async () => 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  });
+
+  await page.locator('#quiz-open-btn').click();
+  await expect(page.locator('#dwq-give')).toBeEnabled();
+  await page.locator('#dwq-input').fill('alp');
+  await expect(page.locator('#dwq-list li')).toHaveCount(2);
+
+  await page.locator('#dwq-more').click();
+  await expect(page.locator('#dwq-hints')).toContainText('Test Artist');
+
+  await page.locator('#dwq-give').click();
+  const answer = (await page.locator('#dwq-result h3').innerText()).split(' — ')[1];
+  await page.locator('#dwq-next').click();
+  await expect(page.locator('#dwq-give')).toBeEnabled();
+  const other = answer === 'Alpha Song' ? 'Alpine Road' : 'Alpha Song';
+  await page.locator('#dwq-input').fill(other);
+  await page.locator('#dwq-input').press('Enter');
+  await expect(page.locator('#dwq-status')).toContainText('Угадал');
+
+  await page.locator('#dwq-close').click();
+  await expect(page.locator('#dwq')).toBeHidden();
+  expect(pageErrors).toEqual([]);
+});
