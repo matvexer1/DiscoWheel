@@ -44,11 +44,31 @@
     return null;
   }
 
+  function albumKeyPart(value) {
+    return String(value || '').normalize('NFC').trim().toLocaleLowerCase();
+  }
+
+  function questionPool(tracks) {
+    const used = new Set();
+    const pool = [];
+    let question = makeQuestion(tracks, used);
+    while (question) {
+      pool.push(question);
+      question = makeQuestion(tracks, used);
+    }
+    return shuffle(pool);
+  }
+
   function albums(tracks) {
     const map = new Map();
     tracks.forEach((x) => {
-      const name = albumOf(x);
-      if (name && x.coverUrl && !map.has(name)) map.set(name, { name, artist: x.artist || artistOf(x), cover: x.coverUrl, year: yearOf(x) });
+      const name = String(albumOf(x) || '').trim();
+      const artist = String(x.albumArtist || x.artist || artistOf(x) || '').trim();
+      const cover = typeof x.coverUrl === 'string' ? x.coverUrl.trim() : '';
+      const key = albumKeyPart(artist) + '\u0000' + albumKeyPart(name);
+      if (name && artist && cover && !map.has(key)) {
+        map.set(key, { name, artist, cover, year: yearOf(x) });
+      }
     });
     return [...map.values()];
   }
@@ -91,11 +111,15 @@
       add('button', label + (records[id] ? ' · 🏆 ' + records[id] : ''), { type: 'button', id: 'dwg-' + id, disabled: !enabled, onclick: start });
       if (!enabled) add('p', hint);
     };
-    const canAsk = !!makeQuestion(tracks, new Set());
-    const need = t('Нужно больше разных треков на колесе.', 'Add more different tracks to the wheel.');
-    entry('album', t('🎨 Угадай альбом', '🎨 Guess the album'), albums(tracks).length >= 2, () => albumGame(tracks), t('Нужно минимум 2 альбома с обложками.', 'At least 2 albums with covers are needed.'));
-    entry('blitz', t('⚡ Блиц: 10 вопросов', '⚡ Blitz: 10 questions'), canAsk, () => quizRun('blitz', tracks), need);
-    entry('survival', t('💀 На выбывание', '💀 Survival'), canAsk, () => quizRun('survival', tracks), need);
+    const availableQuestions = questionPool(tracks).length;
+    const needSurvival = t('Добавь больше разных треков с разными исполнителями.', 'Add more tracks with different artists.');
+    const needBlitz = t(
+      'Для блица нужны 10 уникальных вопросов. Сейчас доступно: ' + availableQuestions + '.',
+      'Blitz needs 10 unique questions. Currently available: ' + availableQuestions + '.'
+    );
+    entry('album', t('🎨 Угадай альбом', '🎨 Guess the album'), albums(tracks).length >= 2, () => albumGame(tracks), t('Нужно минимум 2 разных альбома с обложками.', 'At least 2 different albums with covers are needed.'));
+    entry('blitz', t('⚡ Блиц: 10 вопросов', '⚡ Blitz: 10 questions'), availableQuestions >= 10, () => quizRun('blitz', tracks), needBlitz);
+    entry('survival', t('💀 На выбывание', '💀 Survival'), availableQuestions > 0, () => quizRun('survival', tracks), needSurvival);
   }
 
   function result(mode, value, lines) {
@@ -110,22 +134,27 @@
   }
 
   function quizRun(mode, tracks) {
-    const used = new Set();
+    const questions = questionPool(tracks);
+    const rounds = mode === 'blitz' ? questions.slice(0, 10) : questions;
     let n = 0, score = 0, correct = 0, spent = 0;
+
+    const summary = () => result(mode, mode === 'blitz' ? score : correct, [
+      t('Правильных: ', 'Correct: ') + correct + '/' + n,
+      t('Среднее время ответа: ', 'Average answer time: ') + (n ? (spent / n).toFixed(1) : 0) + t(' сек', ' s')
+    ]);
+
     const ask = () => {
-      const q = (mode === 'blitz' && n >= 10) ? null : makeQuestion(tracks, used);
-      const summary = () => result(mode, mode === 'blitz' ? score : correct, [
-        t('Правильных: ', 'Correct: ') + correct + '/' + n,
-        t('Среднее время ответа: ', 'Average answer time: ') + (n ? (spent / n).toFixed(1) : 0) + t(' сек', ' s')
-      ]);
+      const q = rounds[n];
       if (!q) { summary(); return; }
       n++;
-      // survival gets harder: less time every round
+      // Survival gets harder: less time every round, down to a five-second minimum.
       const limit = mode === 'blitz' ? 15 : Math.max(5, 16 - n);
       clear((mode === 'blitz' ? '⚡ ' + n + '/10' : t('💀 Раунд ', '💀 Round ') + n));
       const clock = add('p', '⏱ ' + limit);
       add('h4', q.text);
       const started = Date.now(), mine = session;
+      let buttons = [];
+
       const answer = (value) => {
         if (mine !== session || !timer) return;
         stopTimer();
@@ -135,16 +164,28 @@
         if (ok) { correct++; score += 100 + Math.round((limit - took) * 5); }
         mark(buttons, value, q.right);
         clock.textContent = ok ? t('Верно!', 'Correct!') : t('Неверно', 'Wrong');
-        const last = mode === 'survival' && !ok;
-        add('button', last ? t('Итог', 'See result') : t('Дальше', 'Next'), { type: 'button', id: 'dwg-next', onclick: last ? summary : ask }).focus();
+        const ended = mode === 'survival' && !ok;
+        add('button', ended ? t('Итог', 'See result') : t('Дальше', 'Next'), {
+          type: 'button',
+          id: 'dwg-next',
+          onclick: ended ? summary : ask
+        }).focus();
       };
-      const buttons = q.options.map((o) => add('button', o, { type: 'button', value: o, className: '', onclick: () => answer(o) }));
+
+      buttons = q.options.map((option) => add('button', option, {
+        type: 'button',
+        value: option,
+        className: '',
+        onclick: () => answer(option)
+      }));
+
       timer = setInterval(() => {
         const left = Math.ceil(limit - (Date.now() - started) / 1000);
         clock.textContent = '⏱ ' + Math.max(0, left);
         if (left <= 0) answer(null);
       }, 250);
     };
+
     ask();
   }
 
