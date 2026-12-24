@@ -1307,7 +1307,7 @@ test('guess album keeps same-named albums from different artists separate', asyn
   await attachAlbumMetadata(page, [
     { albumTitle: 'Echo', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', releaseYear: '2010' },
     { albumTitle: 'Echo', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', releaseYear: '2011' },
-    { albumTitle: 'Other Side', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAACADs=', releaseYear: '2012' }
+    { albumTitle: 'Other Side', coverUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', releaseYear: '2012' }
   ]);
   await makeGameQuestionsDeterministic(page);
 
@@ -1332,6 +1332,18 @@ test('guess album keeps same-named albums from different artists separate', asyn
   await expect(page.locator('#dwg')).toContainText('Угадано альбомов: 3/3');
   const records = await page.evaluate(() => JSON.parse(localStorage.getItem('discowheel_records') || '{}'));
   expect(records.album).toBe(300);
+  expect(pageErrors).toEqual([]);
+});
+
+test('blitz is disabled unless ten unique questions are available', async ({ page }) => {
+  const pageErrors = await preparePage(page);
+  await addManualTrack(page, 'Only Artist One', 'Only Song One');
+  await addManualTrack(page, 'Only Artist Two', 'Only Song Two');
+
+  await page.locator('#games-open-btn').click();
+  await expect(page.locator('#dwg-blitz')).toBeDisabled();
+  await expect(page.locator('#dwg')).toContainText('Для блица нужны 10 уникальных вопросов');
+  await expect(page.locator('#dwg-survival')).toBeEnabled();
   expect(pageErrors).toEqual([]);
 });
 
